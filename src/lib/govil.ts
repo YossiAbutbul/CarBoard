@@ -1,3 +1,5 @@
+import { fmtNum } from './i18n'
+
 // data.gov.il – public registry of private vehicles (no key, CORS open)
 const RESOURCE = '053cea08-09bc-40ec-8f7a-156f0677aff3'
 
@@ -72,6 +74,50 @@ const HISTORY = '56063a99-8a3e-4ff4-912e-5966c0279bad'
 const OWNERS = 'bb2355dc-9ec7-4f06-9c3f-3344672171da'
 // the importers' official price of each model when new, by year (Ministry of Transport, also open data)
 const NEW_PRICES = '39f455bf-6db0-4926-859d-017f34eacbcb'
+// each model's specification by trim and year (the WLTP model registry): engine size and horsepower
+const SPECS = '142afde2-6228-49f9-8a29-9b6c3a0cbe40'
+
+/** A positive whole number from the registry, or null for 0, empty or anything not a number. */
+const positive = (v: unknown) => {
+  const n = typeof v === 'number' ? v : Number(String(v ?? '').replace(/,/g, '').trim())
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : null
+}
+
+/**
+ * The engine size (cc) and horsepower of a car, from the model registry's records of its model: the
+ * records of its year, or of the nearest year listed; when they disagree, the one of its trim, else
+ * the first. Records with neither value are skipped. Null when nothing is left.
+ */
+export function pickSpec(recs: Record<string, unknown>[], year: number | null, trim: string | null): { engineCc: number | null; hp: number | null } | null {
+  const usable = recs
+    .map(r => ({ r, engineCc: positive(r.nefah_manoa), hp: positive(r.koah_sus) }))
+    .filter(x => x.engineCc != null || x.hp != null)
+  if (!usable.length) return null
+  const gap = (r: Record<string, unknown>) => (year == null ? 0 : positive(r.shnat_yitzur) == null ? Infinity : Math.abs(Number(r.shnat_yitzur) - year))
+  const nearest = Math.min(...usable.map(x => gap(x.r)))
+  const same = usable.filter(x => gap(x.r) === nearest)
+  const agree = same.every(x => x.engineCc === same[0].engineCc && x.hp === same[0].hp)
+  const norm = (v: unknown) => String(v ?? '').trim()
+  const pick = (!agree && trim && same.find(x => norm(x.r.ramat_gimur) === norm(trim))) || same[0]
+  return { engineCc: pick.engineCc, hp: pick.hp }
+}
+
+/** The model registry's records for a car's model: by all four keys, or without the year when that finds none. */
+async function specRecords(r: Record<string, unknown>) {
+  if (r.tozeret_cd == null || r.degem_cd == null) return []
+  const keys: Record<string, unknown> = { tozeret_cd: r.tozeret_cd, degem_cd: r.degem_cd }
+  if (r.sug_degem != null && String(r.sug_degem).trim() !== '') keys.sug_degem = r.sug_degem
+  if (r.shnat_yitzur != null) {
+    const exact = await search(SPECS, { ...keys, shnat_yitzur: r.shnat_yitzur }, 100)
+    if (exact.length) return exact
+  }
+  return search(SPECS, keys, 100)
+}
+
+/** The engine as a line: its size in cc, or "חשמלי" for an electric car with none; null when unknown. */
+export const engineText = (p: { engineCc: number | null; fuel: string | null }) =>
+  p.engineCc ? `${fmtNum(p.engineCc)} סמ״ק` : p.fuel?.trim() === 'חשמל' ? 'חשמלי' : null
+export const hpText = (p: { hp: number | null }) => (p.hp ? `${fmtNum(p.hp)} כ״ס` : null)
 
 /** What a buyer (or a price list) asks about a car: its trim, its past owners, its km at the last test. */
 export interface CarProfile extends PlateInfo {
@@ -84,6 +130,8 @@ export interface CarProfile extends PlateInfo {
   changes: string[] // structural change, LPG, colour, tyres
   owners: { date: string; type: string }[] // each change of ownership, oldest first (YYYY-MM)
   newPrice: { price: number; year: number; importer: string | null } | null // its list price when new
+  engineCc: number | null // engine size, cc (none for an electric car)
+  hp: number | null // horsepower, as the model registry gives it
 }
 
 async function records(resource: string, digits: string, limit = 1) {
@@ -105,7 +153,12 @@ export async function lookupProfile(plate: string): Promise<CarProfile | null> {
   if (!r) return null
   // the same model's price list, by the registry's own codes: its year, or the nearest one listed
   const year = r.shnat_yitzur ? Number(r.shnat_yitzur) : null
-  const prices = r.tozeret_cd != null && r.degem_cd != null ? await search(NEW_PRICES, { tozeret_cd: r.tozeret_cd, degem_cd: r.degem_cd }, 100).catch(() => []) : []
+  // …and its engine and horsepower from the model registry, at the same time; either may fail alone
+  const [prices, specs] = await Promise.all([
+    r.tozeret_cd != null && r.degem_cd != null ? search(NEW_PRICES, { tozeret_cd: r.tozeret_cd, degem_cd: r.degem_cd }, 100).catch(() => []) : [],
+    specRecords(r).catch(() => []),
+  ])
+  const spec = pickSpec(specs, year, r.ramat_gimur == null ? null : String(r.ramat_gimur))
   const listed = prices
     .filter(x => typeof x.mehir === 'number' && (x.mehir as number) > 0)
     .sort((a, b) => Math.abs(Number(a.shnat_yitzur) - (year ?? 0)) - Math.abs(Number(b.shnat_yitzur) - (year ?? 0)))[0]
@@ -150,5 +203,7 @@ export async function lookupProfile(plate: string): Promise<CarProfile | null> {
       .filter(o => o.date)
       .sort((a, b) => (a.date < b.date ? -1 : 1)),
     newPrice: listed ? { price: listed.mehir as number, year: Number(listed.shnat_yitzur), importer: str(listed.shem_yevuan) } : null,
+    engineCc: spec?.engineCc ?? null,
+    hp: spec?.hp ?? null,
   }
 }
