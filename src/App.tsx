@@ -239,6 +239,34 @@ function Main({ email, accountName, guest = false }: { email: string | null; acc
       actions.refreshTest(c.id).catch(() => {}) // offline or the registry is down: try again tomorrow
     }
   }, [loading]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Cars saved before the engine size and horsepower were kept: look each one up once, one at a
+  // time. A car is marked done only once the registry answered (even with nothing, as for an
+  // electric car's engine), so a failed look is tried again at the next start.
+  const checkedSpecs = useRef(false)
+  useEffect(() => {
+    if (loading || checkedSpecs.current) return
+    checkedSpecs.current = true
+    const key = (id: string) => `car-records:spec-check:${id}`
+    const done = (id: string) => {
+      try {
+        return localStorage.getItem(key(id)) === '1'
+      } catch {
+        return true // storage blocked: no way to remember, so do not look on every start
+      }
+    }
+    const todo = data.cars.filter(c => c.plate && (c.engine_cc == null || c.hp == null) && !done(c.id))
+    void (async () => {
+      for (const c of todo) {
+        try {
+          await actions.fillSpec(c.id)
+          localStorage.setItem(key(c.id), '1')
+        } catch {
+          // offline or the registry is down: next start
+        }
+      }
+    })()
+  }, [loading]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (loading || !store.family) return
     let code: string | null = null

@@ -1,7 +1,7 @@
 import type { Car, CarDocument, Data, Fuel, Item, Reading, ReadingSource, ServiceRecord } from '../types'
 import type { Store } from './store'
 import { defaultItems, STARTER } from '../domain/defaults'
-import { lookupPlate } from '../lib/govil'
+import { lookupPlate, type PlateInfo } from '../lib/govil'
 import { findDuplicateFuel } from '../domain/fuel'
 import { readingError } from '../domain/odometer'
 import { addMonths, todayIso } from '../lib/dates'
@@ -19,6 +19,16 @@ export function makeActions(store: Store, getData: () => Data, refresh: () => Pr
     if (err) throw new Error(err)
     const r: Reading = { id: uid(), car_id: carId, km: Math.round(km), date, source }
     await store.insert('readings', r)
+  }
+
+  /** Keeps the engine size and horsepower the registry found, where the car has none yet. */
+  async function fillSpec(car: Car, info: PlateInfo | null) {
+    const missing: Partial<Car> = {}
+    if (car.engine_cc == null && info?.engineCc) missing.engine_cc = info.engineCc
+    if (car.hp == null && info?.hp) missing.hp = info.hp
+    if (!Object.keys(missing).length) return
+    await store.update('cars', car.id, missing)
+    await refresh()
   }
 
   return {
@@ -39,17 +49,23 @@ export function makeActions(store: Store, getData: () => Data, refresh: () => Pr
       const car = getData().cars.find(c => c.id === carId)
       if (!car?.plate) return { until: null, changed: false }
       const info = await lookupPlate(car.plate)
-      const missing: Partial<Car> = {}
-      if (car.engine_cc == null && info?.engineCc) missing.engine_cc = info.engineCc
-      if (car.hp == null && info?.hp) missing.hp = info.hp
       // a side errand: if it cannot be written now, the test date still moves, and it is tried next time
-      if (Object.keys(missing).length) await store.update('cars', carId, missing).then(refresh, () => {})
+      await fillSpec(car, info).catch(() => {})
       const until = info?.licenceUntil ?? null
       const test = getData().items.find(i => i.car_id === carId && i.kind === 'test')
       if (!until || !test || test.due_date === until) return { until, changed: false }
       await store.update('items', test.id, { due_date: until })
       await refresh()
       return { until, changed: true }
+    },
+    /**
+     * Looks the car up once more only for its engine size and horsepower, and keeps whichever of the
+     * two it lacks. Throws when the registry cannot be reached, so the caller can try again later.
+     */
+    async fillSpec(carId: string) {
+      const car = getData().cars.find(c => c.id === carId)
+      if (!car?.plate) return
+      await fillSpec(car, await lookupPlate(car.plate))
     },
     async updateCar(id: string, patch: Partial<Car>) {
       await store.update('cars', id, patch)
