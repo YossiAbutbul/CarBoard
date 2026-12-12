@@ -13,6 +13,8 @@ export interface PlateInfo {
   tyres: string | null
   licenceUntil: string | null
   lastTest: string | null
+  engineCc: number | null // engine size, cc (none for an electric car)
+  hp: number | null // horsepower, as the model registry gives it
 }
 
 export const plateDigits = (plate: string) => plate.replace(/\D/g, '')
@@ -47,25 +49,22 @@ const cleanMake = (s: string) => s.split(/\s+/).filter(w => !w.includes('.') && 
 export async function lookupPlate(plate: string): Promise<PlateInfo | null> {
   const digits = plateDigits(plate)
   if (digits.length < 5) return null
-  const q = new URLSearchParams({
-    resource_id: RESOURCE,
-    filters: JSON.stringify({ mispar_rechev: Number(digits) }),
-    limit: '1',
-  })
-  const res = await fetch(`https://data.gov.il/api/3/action/datastore_search?${q}`)
-  if (!res.ok) throw new Error(`data.gov.il ${res.status}`)
-  const r = (await res.json())?.result?.records?.[0]
+  const r = (await records(RESOURCE, digits))[0]
   if (!r) return null
+  // the engine and horsepower come from another registry; without them the plate is still found
+  const spec = await lookupSpec(r).catch(() => null)
   return {
     plate: formatPlate(digits),
     make: cleanMake(String(r.tozeret_nm ?? '').trim()),
     model: String(r.kinuy_mishari ?? r.degem_nm ?? '').trim(),
     year: r.shnat_yitzur ? Number(r.shnat_yitzur) : null,
-    color: r.tzeva_rechev ?? null,
-    fuel: r.sug_delek_nm ?? null,
-    tyres: r.zmig_kidmi ?? null,
+    color: (r.tzeva_rechev as string) ?? null,
+    fuel: (r.sug_delek_nm as string) ?? null,
+    tyres: (r.zmig_kidmi as string) ?? null,
     licenceUntil: r.tokef_dt ? String(r.tokef_dt).slice(0, 10) : null,
     lastTest: r.mivchan_acharon_dt ? String(r.mivchan_acharon_dt).slice(0, 10) : null,
+    engineCc: spec?.engineCc ?? null,
+    hp: spec?.hp ?? null,
   }
 }
 
@@ -114,6 +113,11 @@ async function specRecords(r: Record<string, unknown>) {
   return search(SPECS, keys, 100)
 }
 
+/** A car's engine size and horsepower, from its record in the private-car registry. */
+async function lookupSpec(r: Record<string, unknown>) {
+  return pickSpec(await specRecords(r), r.shnat_yitzur ? Number(r.shnat_yitzur) : null, r.ramat_gimur == null ? null : String(r.ramat_gimur))
+}
+
 /** The engine as a line: its size in cc, or "חשמלי" for an electric car with none; null when unknown. */
 export const engineText = (p: { engineCc: number | null; fuel: string | null }) =>
   p.engineCc ? `${fmtNum(p.engineCc)} סמ״ק` : p.fuel?.trim() === 'חשמל' ? 'חשמלי' : null
@@ -130,8 +134,6 @@ export interface CarProfile extends PlateInfo {
   changes: string[] // structural change, LPG, colour, tyres
   owners: { date: string; type: string }[] // each change of ownership, oldest first (YYYY-MM)
   newPrice: { price: number; year: number; importer: string | null } | null // its list price when new
-  engineCc: number | null // engine size, cc (none for an electric car)
-  hp: number | null // horsepower, as the model registry gives it
 }
 
 async function records(resource: string, digits: string, limit = 1) {
@@ -154,11 +156,10 @@ export async function lookupProfile(plate: string): Promise<CarProfile | null> {
   // the same model's price list, by the registry's own codes: its year, or the nearest one listed
   const year = r.shnat_yitzur ? Number(r.shnat_yitzur) : null
   // …and its engine and horsepower from the model registry, at the same time; either may fail alone
-  const [prices, specs] = await Promise.all([
+  const [prices, spec] = await Promise.all([
     r.tozeret_cd != null && r.degem_cd != null ? search(NEW_PRICES, { tozeret_cd: r.tozeret_cd, degem_cd: r.degem_cd }, 100).catch(() => []) : [],
-    specRecords(r).catch(() => []),
+    lookupSpec(r).catch(() => null),
   ])
-  const spec = pickSpec(specs, year, r.ramat_gimur == null ? null : String(r.ramat_gimur))
   const listed = prices
     .filter(x => typeof x.mehir === 'number' && (x.mehir as number) > 0)
     .sort((a, b) => Math.abs(Number(a.shnat_yitzur) - (year ?? 0)) - Math.abs(Number(b.shnat_yitzur) - (year ?? 0)))[0]

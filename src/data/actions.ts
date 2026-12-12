@@ -32,12 +32,18 @@ export function makeActions(store: Store, getData: () => Data, refresh: () => Pr
     },
     /**
      * Reads the car's licence date from the registry again (after a test it moves a year on) and
-     * moves the test reminder to it. Writes only when the date really changed.
+     * moves the test reminder to it. Writes only when the date really changed. A car saved before
+     * the engine size and horsepower were kept gets them now, if the registry has them.
      */
     async refreshTest(carId: string): Promise<{ until: string | null; changed: boolean }> {
       const car = getData().cars.find(c => c.id === carId)
       if (!car?.plate) return { until: null, changed: false }
       const info = await lookupPlate(car.plate)
+      const missing: Partial<Car> = {}
+      if (car.engine_cc == null && info?.engineCc) missing.engine_cc = info.engineCc
+      if (car.hp == null && info?.hp) missing.hp = info.hp
+      // a side errand: if it cannot be written now, the test date still moves, and it is tried next time
+      if (Object.keys(missing).length) await store.update('cars', carId, missing).then(refresh, () => {})
       const until = info?.licenceUntil ?? null
       const test = getData().items.find(i => i.car_id === carId && i.kind === 'test')
       if (!until || !test || test.due_date === until) return { until, changed: false }
