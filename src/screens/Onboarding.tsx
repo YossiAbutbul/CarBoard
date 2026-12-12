@@ -146,6 +146,8 @@ function CarStep({ first, car, extra, onAdding, onAdded, onSaved }: { first: str
         color: info?.color ?? car?.color ?? null,
         fuel: info?.fuel ?? car?.fuel ?? null,
         tyres: info?.tyres ?? car?.tyres ?? null,
+        engine_cc: info?.engineCc ?? car?.engine_cc ?? null,
+        hp: info?.hp ?? car?.hp ?? null,
         image_url: null,
         body: car?.body ?? null,
         paint: car?.paint ?? null,

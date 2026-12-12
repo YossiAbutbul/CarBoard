@@ -14,6 +14,8 @@ export interface Car {
   color: string | null
   fuel: string | null
   tyres: string | null
+  engine_cc?: number | null // engine size in cc, from the model registry (older cars: filled at the next test check)
+  hp?: number | null // horsepower, from the model registry
   image_url: string | null
   body?: BodyType | null // avatar body type; null = guess from the model
   paint?: string | null // avatar colour (hex); null = from the registry colour

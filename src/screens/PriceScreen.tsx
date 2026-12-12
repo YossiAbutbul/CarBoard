@@ -4,7 +4,7 @@ import { Glance, GlanceCell, PageHero, TopBar } from '../components/Chrome'
 import { Icon } from '../components/Icon'
 import { userMessage } from '../lib/errors'
 import { fmtDate, fmtMoney, fmtNum } from '../lib/i18n'
-import { formatPlate, lookupProfile, plateDigits, typingPlate, type CarProfile } from '../lib/govil'
+import { engineText, formatPlate, hpText, lookupProfile, plateDigits, typingPlate, type CarProfile } from '../lib/govil'
 import { estimateValue } from '../domain/value'
 import { isSaved, listSaved, saveCar, unsaveCar } from '../lib/priceSaved'
 import { shareCarCard } from '../lib/carCard'
@@ -181,6 +181,8 @@ export function PriceScreen({ openCars, openSettings }: { openCars(): void; open
         ['יצרן ודגם', [p.make, p.model].filter(Boolean).join(' ')],
         ['רמת גימור', p.trim],
         ['שנת ייצור', p.year ? String(p.year) : null],
+        ['נפח מנוע', engineText(p)],
+        ['כוח סוס', hpText(p)],
         ['עלה לכביש', p.onRoad ? monthYear(p.onRoad) : null],
         ['בעלות ראשונה', p.origin],
         ['בעלות היום', p.ownership],

@@ -1,5 +1,5 @@
 import { fmtDate, fmtMoney, fmtNum } from './i18n'
-import { formatPlate, plateDigits, type CarProfile } from './govil'
+import { engineText, formatPlate, hpText, plateDigits, type CarProfile } from './govil'
 import type { ValueEstimate } from '../domain/value'
 
 /*
@@ -221,6 +221,8 @@ function columns({ profile: p, estimate, hands }: CardInput): [Section[], Sectio
   const facts = keep([
     { k: 'רמת גימור', v: p.trim ?? '' },
     { k: 'שנת ייצור', v: p.year ? String(p.year) : '' },
+    { k: 'נפח מנוע', v: engineText(p) ?? '' },
+    { k: 'כוח סוס', v: hpText(p) ?? '' },
     { k: 'עלה לכביש', v: p.onRoad ? monthYear(p.onRoad) : '' },
     { k: 'יד', v: hands ? fmtNum(hands) : '' },
     { k: 'ק״מ בטסט האחרון', v: p.testKm ? fmtNum(p.testKm) : '' },
