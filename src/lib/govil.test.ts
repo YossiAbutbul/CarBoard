@@ -80,7 +80,7 @@ describe('specGroups', () => {
     expect(specGroups(base)).toEqual([])
     expect(specGroups({ ...base, hp: 120 } as CarProfile).map(g => g.title)).toEqual(['מנוע וביצועים'])
   })
-  it('formats each row, in groups, with a hint where it is not obvious', () => {
+  it('formats each row, in groups', () => {
     const p = {
       ...base,
       engineCc: 1991,
@@ -96,9 +96,5 @@ describe('specGroups', () => {
       ['מידות ומשקל', [['מושבים', '5'], ['משקל כולל', '2,300 ק״ג'], ['כושר גרירה', '1,800 ק״ג עם בלמים · 750 בלי'], ['צמיג אחורי', '245/40R18']]],
       ['בטיחות וסביבה', [['מערכות בטיחות', '0 מתוך 8'], ['קבוצת זיהום', '3 מתוך 15'], ['פליטת CO₂', '41 גר׳/ק״מ']]],
     ])
-    const safety = specGroups(p)[2].rows
-    expect(safety[0].hint).toMatch(/0 עד 8/)
-    expect(safety[1].hint).toMatch(/15/)
-    expect(safety[2].hint).toBeUndefined()
   })
 })

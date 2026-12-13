@@ -155,14 +155,14 @@ export const engineText = (p: { engineCc: number | null; fuel: string | null }) 
 export const hpText = (p: { hp: number | null }) => (p.hp ? `${fmtNum(p.hp)} כ״ס` : null)
 const kg = (n: number) => `${fmtNum(n)} ק״ג`
 
-/** A row of the specification: a label, its value, and a line saying what it means when that is not obvious. */
-export type SpecRow = { k: string; v: string; hint?: string }
+/** A row of the specification: a label and its value. */
+export type SpecRow = { k: string; v: string }
 
 /** The specification in titled groups, in reading order; empty values, and groups left empty, are left out. */
 export function specGroups(p: CarProfile): { title: string; rows: SpecRow[] }[] {
   const s = p.spec
   const tow = s?.towBrakedKg ? `${kg(s.towBrakedKg)} עם בלמים${s.towUnbrakedKg ? ` · ${fmtNum(s.towUnbrakedKg)} בלי` : ''}` : s?.towUnbrakedKg ? `${kg(s.towUnbrakedKg)} בלי בלמים` : null
-  const row = (k: string, v: string | null | undefined, hint?: string): SpecRow | null => (v ? { k, v, ...(hint ? { hint } : {}) } : null)
+  const row = (k: string, v: string | null | undefined): SpecRow | null => (v ? { k, v } : null)
   const groups = [
     {
       title: 'מנוע וביצועים',
@@ -188,8 +188,8 @@ export function specGroups(p: CarProfile): { title: string; rows: SpecRow[] }[] 
       title: 'בטיחות וסביבה',
       rows: [
         row('כריות אוויר', s?.airbags ? String(s.airbags) : null),
-        row('מערכות בטיחות', p.safety != null ? `${p.safety} מתוך 8` : null, 'מדד משרד התחבורה למערכות סיוע לנהג, מ־0 עד 8. משפיע על ההנחה בביטוח.'),
-        row('קבוצת זיהום', p.pollution ? `${p.pollution} מתוך 15` : null, 'מדד משרד התחבורה לזיהום אוויר, מ־1 (הנקי ביותר) עד 15.'),
+        row('מערכות בטיחות', p.safety != null ? `${p.safety} מתוך 8` : null),
+        row('קבוצת זיהום', p.pollution ? `${p.pollution} מתוך 15` : null),
         row('פליטת CO₂', s?.co2 ? `${fmtNum(s.co2)} גר׳/ק״מ` : null),
       ],
     },

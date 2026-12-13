@@ -334,10 +334,9 @@ export function PriceScreen({ openCars, openSettings }: { openCars(): void; open
               </div>
               <div className="card price-facts">
                 {g.rows.map(r => (
-                  <div key={r.k} className={`pf-row ${r.hint ? 'has-hint' : ''}`}>
+                  <div key={r.k} className="pf-row">
                     <span>{r.k}</span>
                     <b>{r.v}</b>
-                    {r.hint && <small className="pf-hint">{r.hint}</small>}
                   </div>
                 ))}
               </div>
