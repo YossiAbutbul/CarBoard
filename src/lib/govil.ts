@@ -155,27 +155,46 @@ export const engineText = (p: { engineCc: number | null; fuel: string | null }) 
 export const hpText = (p: { hp: number | null }) => (p.hp ? `${fmtNum(p.hp)} כ״ס` : null)
 const kg = (n: number) => `${fmtNum(n)} ק״ג`
 
-/** The specification as rows of a label and its value, in reading order; empty values are left out. */
-export function specRows(p: CarProfile): [string, string][] {
+/** A row of the specification: a label, its value, and a line saying what it means when that is not obvious. */
+export type SpecRow = { k: string; v: string; hint?: string }
+
+/** The specification in titled groups, in reading order; empty values, and groups left empty, are left out. */
+export function specGroups(p: CarProfile): { title: string; rows: SpecRow[] }[] {
   const s = p.spec
   const tow = s?.towBrakedKg ? `${kg(s.towBrakedKg)} עם בלמים${s.towUnbrakedKg ? ` · ${fmtNum(s.towUnbrakedKg)} בלי` : ''}` : s?.towUnbrakedKg ? `${kg(s.towUnbrakedKg)} בלי בלמים` : null
-  const rows: [string, string | null][] = [
-    ['נפח מנוע', engineText(p)],
-    ['כוח סוס', hpText(p)],
-    ['תיבת הילוכים', s?.gearbox ?? null],
-    ['הנעה', s?.drive ?? null],
-    ['מושבים', s?.seats ? String(s.seats) : null],
-    ['דלתות', s?.doors ? String(s.doors) : null],
-    ['משקל כולל', s?.weightKg ? kg(s.weightKg) : null],
-    ['כושר גרירה', tow],
-    ['כריות אוויר', s?.airbags ? String(s.airbags) : null],
-    ['אבזור בטיחותי', p.safety != null ? `רמה ${p.safety} מתוך 8` : null],
-    ['קבוצת זיהום', p.pollution ? `${p.pollution} מתוך 15` : null],
-    ['פליטת CO₂', s?.co2 ? `${fmtNum(s.co2)} גר׳/ק״מ` : null],
-    ['דגם מנוע', p.engineCode],
-    ['צמיג אחורי', p.rearTyres],
+  const row = (k: string, v: string | null | undefined, hint?: string): SpecRow | null => (v ? { k, v, ...(hint ? { hint } : {}) } : null)
+  const groups = [
+    {
+      title: 'מנוע וביצועים',
+      rows: [
+        row('נפח מנוע', engineText(p)),
+        row('כוח סוס', hpText(p)),
+        row('תיבת הילוכים', s?.gearbox),
+        row('הנעה', s?.drive),
+        row('דגם מנוע', p.engineCode),
+      ],
+    },
+    {
+      title: 'מידות ומשקל',
+      rows: [
+        row('מושבים', s?.seats ? String(s.seats) : null),
+        row('דלתות', s?.doors ? String(s.doors) : null),
+        row('משקל כולל', s?.weightKg ? kg(s.weightKg) : null),
+        row('כושר גרירה', tow),
+        row('צמיג אחורי', p.rearTyres),
+      ],
+    },
+    {
+      title: 'בטיחות וסביבה',
+      rows: [
+        row('כריות אוויר', s?.airbags ? String(s.airbags) : null),
+        row('מערכות בטיחות', p.safety != null ? `${p.safety} מתוך 8` : null, 'מדד משרד התחבורה למערכות סיוע לנהג, מ־0 עד 8. משפיע על ההנחה בביטוח.'),
+        row('קבוצת זיהום', p.pollution ? `${p.pollution} מתוך 15` : null, 'מדד משרד התחבורה לזיהום אוויר, מ־1 (הנקי ביותר) עד 15.'),
+        row('פליטת CO₂', s?.co2 ? `${fmtNum(s.co2)} גר׳/ק״מ` : null),
+      ],
+    },
   ]
-  return rows.filter((r): r is [string, string] => Boolean(r[1]))
+  return groups.map(g => ({ title: g.title, rows: g.rows.filter((r): r is SpecRow => r != null) })).filter(g => g.rows.length > 0)
 }
 
 /** What a buyer (or a price list) asks about a car: its trim, its past owners, its km at the last test. */

@@ -208,7 +208,7 @@ const bodyHeight = (s: Section, pair: number, line: number) =>
 const columnHeight = (col: Section[], pair: number, line: number) =>
   col.reduce((h, s) => h + SEC_HEAD + bodyHeight(s, pair, line), 0) + Math.max(0, col.length - 1) * SEC_GAP
 
-/** What goes on the card: on the right the worth and the ownership history, on the left every fact. */
+/** What goes on the card: on the right the worth and the ownership history, on the left the facts in groups. */
 function columns({ profile: p, estimate, hands }: CardInput): [Section[], Section[]] {
   const keep = (cells: (Cell | null | false)[]) => cells.filter((c): c is Cell => Boolean(c && c.v))
   const worth = keep([
@@ -218,20 +218,21 @@ function columns({ profile: p, estimate, hands }: CardInput): [Section[], Sectio
     p.newPrice?.importer ? { k: 'יבואן', v: p.newPrice.importer } : null,
     !estimate && !p.newPrice && { k: 'אין מחיר כחדש במאגר', v: '–', tone: 'quiet' },
   ])
-  const facts = keep([
-    { k: 'רמת גימור', v: p.trim ?? '' },
-    { k: 'שנת ייצור', v: p.year ? String(p.year) : '' },
+  // the facts in three short groups; the trim and the year are under the name already, and how it
+  // was owned first and now is the history's first and last line
+  const engine = keep([
     { k: 'נפח מנוע', v: engineText(p) ?? '' },
     { k: 'כוח סוס', v: hpText(p) ?? '' },
     { k: 'תיבת הילוכים', v: p.spec?.gearbox ?? '' },
-    { k: 'אבזור בטיחותי', v: p.safety != null ? `${p.safety} מתוך 8` : '' },
-    { k: 'עלה לכביש', v: p.onRoad ? monthYear(p.onRoad) : '' },
-    { k: 'יד', v: hands ? fmtNum(hands) : '' },
+    { k: 'מערכות בטיחות', v: p.safety != null ? `${p.safety} מתוך 8` : '' },
+  ])
+  const licence = keep([
     { k: 'ק״מ בטסט האחרון', v: p.testKm ? fmtNum(p.testKm) : '' },
     { k: 'טסט אחרון', v: p.lastTest ? fmtDate(p.lastTest) : '' },
     { k: 'רישיון בתוקף עד', v: p.licenceUntil ? fmtDate(p.licenceUntil) : '' },
-    { k: 'בעלות היום', v: p.ownership ?? '' },
-    { k: 'בעלות ראשונה', v: p.origin ?? '' },
+    { k: 'עלה לכביש', v: p.onRoad ? monthYear(p.onRoad) : '' },
+  ])
+  const general = keep([
     { k: 'דלק', v: p.fuel ?? '' },
     { k: 'צבע', v: p.color ?? '' },
     p.changes.length > 0 && { k: 'שינויים', v: p.changes.join(', '), tone: 'warn' },
@@ -240,9 +241,15 @@ function columns({ profile: p, estimate, hands }: CardInput): [Section[], Sectio
   const owners = p.owners.map((o, i) => ({ type: o.type || 'בעלות', from: monthYear(o.date), to: p.owners[i + 1] ? monthYear(p.owners[i + 1].date) : 'היום' }))
   const right: Section[] = [
     { title: 'שווי', kind: 'list', cells: worth },
-    { title: owners.length ? `היסטוריית בעלות · ${owners.length}` : 'היסטוריית בעלות', kind: 'owners', owners },
+    { title: hands ? `היסטוריית בעלות · יד ${fmtNum(hands)}` : 'היסטוריית בעלות', kind: 'owners', owners },
   ]
-  const left: Section[] = facts.length ? [{ title: 'פרטי הרכב', kind: 'pairs', cells: facts }] : []
+  const left = (
+    [
+      { title: 'מנוע ומפרט', kind: 'pairs', cells: engine },
+      { title: 'טסט ורישוי', kind: 'pairs', cells: licence },
+      { title: 'כללי', kind: 'pairs', cells: general },
+    ] as Section[]
+  ).filter(sec => sec.kind === 'pairs' && sec.cells.length > 0)
   return [right, left]
 }
 

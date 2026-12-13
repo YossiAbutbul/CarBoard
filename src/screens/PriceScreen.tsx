@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { useApp } from '../data/AppData'
 import { Glance, GlanceCell, PageHero, TopBar } from '../components/Chrome'
 import { Icon } from '../components/Icon'
 import { userMessage } from '../lib/errors'
 import { fmtDate, fmtMoney, fmtNum } from '../lib/i18n'
-import { formatPlate, specRows, lookupProfile, plateDigits, typingPlate, type CarProfile } from '../lib/govil'
+import { formatPlate, specGroups, lookupProfile, plateDigits, typingPlate, type CarProfile } from '../lib/govil'
 import { estimateValue } from '../domain/value'
 import { isSaved, listSaved, saveCar, unsaveCar } from '../lib/priceSaved'
 import { shareCarCard } from '../lib/carCard'
@@ -189,7 +189,7 @@ export function PriceScreen({ openCars, openSettings }: { openCars(): void; open
         ['צבע', p.color],
       ]
     : []
-  const spec = p ? specRows(p) : []
+  const spec = p ? specGroups(p) : []
 
   return (
     <div className="reveal">
@@ -326,22 +326,23 @@ export function PriceScreen({ openCars, openSettings }: { openCars(): void; open
             )}
           </div>
 
-          {/* the model's specification, from the model registry: shown only when it found the model */}
-          {spec.length > 0 && (
-            <>
+          {/* the model's specification, from the model registry, in short groups: each only when it has something */}
+          {spec.map(g => (
+            <Fragment key={g.title}>
               <div className="sec">
-                <h2>מפרט</h2>
+                <h2>{g.title}</h2>
               </div>
               <div className="card price-facts">
-                {spec.map(([k, v]) => (
-                  <div key={k} className="pf-row">
-                    <span>{k}</span>
-                    <b>{v}</b>
+                {g.rows.map(r => (
+                  <div key={r.k} className={`pf-row ${r.hint ? 'has-hint' : ''}`}>
+                    <span>{r.k}</span>
+                    <b>{r.v}</b>
+                    {r.hint && <small className="pf-hint">{r.hint}</small>}
                   </div>
                 ))}
               </div>
-            </>
-          )}
+            </Fragment>
+          ))}
 
           {p.owners.length > 0 && (
             <>

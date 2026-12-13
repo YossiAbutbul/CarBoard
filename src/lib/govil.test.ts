@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { engineText, hpText, pickSpec, specOf, specRows, type CarProfile } from './govil'
+import { engineText, hpText, pickSpec, specGroups, specOf, type CarProfile } from './govil'
 
 const rec = (shnat_yitzur: number, nefah_manoa: unknown, koah_sus: unknown, ramat_gimur = 'BASE') => ({ shnat_yitzur, nefah_manoa, koah_sus, ramat_gimur })
 
@@ -74,12 +74,13 @@ describe('pickSpec trims', () => {
   })
 })
 
-describe('specRows', () => {
+describe('specGroups', () => {
   const base = { engineCc: null, hp: null, fuel: null, spec: null, safety: null, pollution: null, engineCode: null, rearTyres: null } as unknown as CarProfile
-  it('leaves out what is unknown', () => {
-    expect(specRows(base)).toEqual([])
+  it('leaves out what is unknown, and groups left empty', () => {
+    expect(specGroups(base)).toEqual([])
+    expect(specGroups({ ...base, hp: 120 } as CarProfile).map(g => g.title)).toEqual(['מנוע וביצועים'])
   })
-  it('formats each row, in order', () => {
+  it('formats each row, in groups, with a hint where it is not obvious', () => {
     const p = {
       ...base,
       engineCc: 1991,
@@ -89,17 +90,15 @@ describe('specRows', () => {
       pollution: 3,
       rearTyres: '245/40R18',
     } as CarProfile
-    expect(specRows(p)).toEqual([
-      ['נפח מנוע', '1,991 סמ״ק'],
-      ['כוח סוס', '211 כ״ס'],
-      ['תיבת הילוכים', 'אוטומטית'],
-      ['מושבים', '5'],
-      ['משקל כולל', '2,300 ק״ג'],
-      ['כושר גרירה', '1,800 ק״ג עם בלמים · 750 בלי'],
-      ['אבזור בטיחותי', 'רמה 0 מתוך 8'],
-      ['קבוצת זיהום', '3 מתוך 15'],
-      ['פליטת CO₂', '41 גר׳/ק״מ'],
-      ['צמיג אחורי', '245/40R18'],
+    const flat = (g: ReturnType<typeof specGroups>) => g.map(x => [x.title, x.rows.map(r => [r.k, r.v])])
+    expect(flat(specGroups(p))).toEqual([
+      ['מנוע וביצועים', [['נפח מנוע', '1,991 סמ״ק'], ['כוח סוס', '211 כ״ס'], ['תיבת הילוכים', 'אוטומטית']]],
+      ['מידות ומשקל', [['מושבים', '5'], ['משקל כולל', '2,300 ק״ג'], ['כושר גרירה', '1,800 ק״ג עם בלמים · 750 בלי'], ['צמיג אחורי', '245/40R18']]],
+      ['בטיחות וסביבה', [['מערכות בטיחות', '0 מתוך 8'], ['קבוצת זיהום', '3 מתוך 15'], ['פליטת CO₂', '41 גר׳/ק״מ']]],
     ])
+    const safety = specGroups(p)[2].rows
+    expect(safety[0].hint).toMatch(/0 עד 8/)
+    expect(safety[1].hint).toMatch(/15/)
+    expect(safety[2].hint).toBeUndefined()
   })
 })

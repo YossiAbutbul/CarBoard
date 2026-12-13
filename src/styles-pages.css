@@ -324,6 +324,8 @@
 .pf-row span { color: var(--muted); flex: none; }
 .pf-row b { font-weight: 600; text-align: left; font-variant-numeric: tabular-nums; }
 .pf-row.warn b { color: var(--due); }
+.pf-row.has-hint { flex-wrap: wrap; row-gap: 3px; }
+.pf-hint { flex-basis: 100%; font-size: 12px; line-height: 1.45; color: var(--muted); }
 .price-owners { padding: 4px 14px; }
 .po-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; font-size: 14px; font-weight: 600; }
 .po-row + .po-row { border-top: 1px solid var(--line); }
