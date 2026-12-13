@@ -214,9 +214,8 @@ function columns({ profile: p, estimate, hands }: CardInput): [Section[], Sectio
   const worth = keep([
     estimate && { k: 'הערכת שווי', v: fmtMoney(estimate.value), tone: 'accent' },
     estimate && { k: 'טווח', v: `${fmtMoney(estimate.low)} – ${fmtMoney(estimate.high)}` },
-    p.newPrice && { k: `מחיר כחדש (${p.newPrice.year})`, v: fmtMoney(p.newPrice.price) },
     p.newPrice?.importer ? { k: 'יבואן', v: p.newPrice.importer } : null,
-    !estimate && !p.newPrice && { k: 'אין מחיר כחדש במאגר', v: '–', tone: 'quiet' },
+    !estimate && { k: 'אין הערכת שווי', v: '–', tone: 'quiet' },
   ])
   // the facts in three short groups; the trim and the year are under the name already, and how it
   // was owned first and now is the history's first and last line
