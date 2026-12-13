@@ -223,6 +223,8 @@ function columns({ profile: p, estimate, hands }: CardInput): [Section[], Sectio
     { k: 'שנת ייצור', v: p.year ? String(p.year) : '' },
     { k: 'נפח מנוע', v: engineText(p) ?? '' },
     { k: 'כוח סוס', v: hpText(p) ?? '' },
+    { k: 'תיבת הילוכים', v: p.spec?.gearbox ?? '' },
+    { k: 'אבזור בטיחותי', v: p.safety != null ? `${p.safety} מתוך 8` : '' },
     { k: 'עלה לכביש', v: p.onRoad ? monthYear(p.onRoad) : '' },
     { k: 'יד', v: hands ? fmtNum(hands) : '' },
     { k: 'ק״מ בטסט האחרון', v: p.testKm ? fmtNum(p.testKm) : '' },

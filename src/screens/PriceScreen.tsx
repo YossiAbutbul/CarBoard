@@ -4,7 +4,7 @@ import { Glance, GlanceCell, PageHero, TopBar } from '../components/Chrome'
 import { Icon } from '../components/Icon'
 import { userMessage } from '../lib/errors'
 import { fmtDate, fmtMoney, fmtNum } from '../lib/i18n'
-import { engineText, formatPlate, hpText, lookupProfile, plateDigits, typingPlate, type CarProfile } from '../lib/govil'
+import { formatPlate, specRows, lookupProfile, plateDigits, typingPlate, type CarProfile } from '../lib/govil'
 import { estimateValue } from '../domain/value'
 import { isSaved, listSaved, saveCar, unsaveCar } from '../lib/priceSaved'
 import { shareCarCard } from '../lib/carCard'
@@ -181,8 +181,6 @@ export function PriceScreen({ openCars, openSettings }: { openCars(): void; open
         ['יצרן ודגם', [p.make, p.model].filter(Boolean).join(' ')],
         ['רמת גימור', p.trim],
         ['שנת ייצור', p.year ? String(p.year) : null],
-        ['נפח מנוע', engineText(p)],
-        ['כוח סוס', hpText(p)],
         ['עלה לכביש', p.onRoad ? monthYear(p.onRoad) : null],
         ['בעלות ראשונה', p.origin],
         ['בעלות היום', p.ownership],
@@ -191,6 +189,7 @@ export function PriceScreen({ openCars, openSettings }: { openCars(): void; open
         ['צבע', p.color],
       ]
     : []
+  const spec = p ? specRows(p) : []
 
   return (
     <div className="reveal">
@@ -326,6 +325,23 @@ export function PriceScreen({ openCars, openSettings }: { openCars(): void; open
               </div>
             )}
           </div>
+
+          {/* the model's specification, from the model registry: shown only when it found the model */}
+          {spec.length > 0 && (
+            <>
+              <div className="sec">
+                <h2>מפרט</h2>
+              </div>
+              <div className="card price-facts">
+                {spec.map(([k, v]) => (
+                  <div key={k} className="pf-row">
+                    <span>{k}</span>
+                    <b>{v}</b>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
 
           {p.owners.length > 0 && (
             <>
