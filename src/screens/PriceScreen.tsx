@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { useApp } from '../data/AppData'
 import { Glance, GlanceCell, PageHero, TopBar } from '../components/Chrome'
 import { Icon } from '../components/Icon'
 import { userMessage } from '../lib/errors'
 import { fmtDate, fmtMoney, fmtNum } from '../lib/i18n'
-import { engineText, formatPlate, hpText, lookupProfile, plateDigits, typingPlate, type CarProfile } from '../lib/govil'
+import { formatPlate, specGroups, lookupProfile, plateDigits, typingPlate, type CarProfile } from '../lib/govil'
 import { estimateValue } from '../domain/value'
 import { isSaved, listSaved, saveCar, unsaveCar } from '../lib/priceSaved'
 import { shareCarCard } from '../lib/carCard'
@@ -181,8 +181,6 @@ export function PriceScreen({ openCars, openSettings }: { openCars(): void; open
         ['יצרן ודגם', [p.make, p.model].filter(Boolean).join(' ')],
         ['רמת גימור', p.trim],
         ['שנת ייצור', p.year ? String(p.year) : null],
-        ['נפח מנוע', engineText(p)],
-        ['כוח סוס', hpText(p)],
         ['עלה לכביש', p.onRoad ? monthYear(p.onRoad) : null],
         ['בעלות ראשונה', p.origin],
         ['בעלות היום', p.ownership],
@@ -191,6 +189,7 @@ export function PriceScreen({ openCars, openSettings }: { openCars(): void; open
         ['צבע', p.color],
       ]
     : []
+  const spec = p ? specGroups(p) : []
 
   return (
     <div className="reveal">
@@ -327,6 +326,24 @@ export function PriceScreen({ openCars, openSettings }: { openCars(): void; open
             )}
           </div>
 
+          {/* the model's specification, from the model registry, in short groups: each only when it has something */}
+          {spec.map(g => (
+            <Fragment key={g.title}>
+              <div className="sec">
+                <h2>{g.title}</h2>
+              </div>
+              <div className="card price-facts">
+                {g.rows.map(r => (
+                  <div key={r.k} className={`pf-row ${r.hint ? 'has-hint' : ''}`}>
+                    <span>{r.k}</span>
+                    <b>{r.v}</b>
+                    {r.hint && <small className="pf-hint">{r.hint}</small>}
+                  </div>
+                ))}
+              </div>
+            </Fragment>
+          ))}
+
           {p.owners.length > 0 && (
             <>
               <div className="sec">
@@ -357,14 +374,6 @@ export function PriceScreen({ openCars, openSettings }: { openCars(): void; open
                 <span>
                   בין <bdi>{fmtMoney(estimate.low)}</bdi> ל־<bdi>{fmtMoney(estimate.high)}</bdi>
                 </span>
-              </div>
-            )}
-            {p.newPrice && (
-              <div className="pv-lines">
-                <div className="pf-row">
-                  <span>מחיר כחדש ({p.newPrice.year})</span>
-                  <b>{fmtMoney(p.newPrice.price)}</b>
-                </div>
               </div>
             )}
             <p className="pv-note">

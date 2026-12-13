@@ -73,7 +73,7 @@ const HISTORY = '56063a99-8a3e-4ff4-912e-5966c0279bad'
 const OWNERS = 'bb2355dc-9ec7-4f06-9c3f-3344672171da'
 // the importers' official price of each model when new, by year (Ministry of Transport, also open data)
 const NEW_PRICES = '39f455bf-6db0-4926-859d-017f34eacbcb'
-// each model's specification by trim and year (the WLTP model registry): engine size and horsepower
+// each model's specification by trim and year (the WLTP model registry): engine, gearbox, seats, towing…
 const SPECS = '142afde2-6228-49f9-8a29-9b6c3a0cbe40'
 
 /** A positive whole number from the registry, or null for 0, empty or anything not a number. */
@@ -82,23 +82,54 @@ const positive = (v: unknown) => {
   return Number.isFinite(n) && n > 0 ? Math.round(n) : null
 }
 
+/** A model's specification, from its record in the model registry (each field null when not given). */
+export interface CarSpec {
+  engineCc: number | null // cc
+  hp: number | null
+  gearbox: string | null // אוטומטית / ידנית
+  drive: string | null // as the registry names it, e.g. 4X4
+  seats: number | null
+  doors: number | null
+  weightKg: number | null // the total weight allowed
+  towBrakedKg: number | null // what it may tow, a trailer with brakes
+  towUnbrakedKg: number | null // …and without
+  airbags: number | null
+  co2: number | null // g/km
+}
+
+const text = (v: unknown) => (v == null || String(v).trim() === '' ? null : String(v).trim())
+
+/** The fields of one model-registry record. Names the registry does not have simply come out null. */
+export function specOf(r: Record<string, unknown>): CarSpec {
+  const auto = text(r.automatic_ind)
+  return {
+    engineCc: positive(r.nefah_manoa),
+    hp: positive(r.koah_sus),
+    gearbox: auto === '1' ? 'אוטומטית' : auto === '0' ? 'ידנית' : null,
+    drive: text(r.hanaa_nm),
+    seats: positive(r.mispar_moshavim),
+    doors: positive(r.mispar_dlatot),
+    weightKg: positive(r.mishkal_kolel),
+    towBrakedKg: positive(r.kosher_grira_im_blamim),
+    towUnbrakedKg: positive(r.kosher_grira_bli_blamim),
+    airbags: positive(r.mispar_kariot_avir),
+    co2: positive(r.CO2_WLTP) ?? positive(r.kamut_CO2),
+  }
+}
+
 /**
- * The engine size (cc) and horsepower of a car, from the model registry's records of its model: the
- * records of its year, or of the nearest year listed; when they disagree, the one of its trim, else
- * the first. Records with neither value are skipped. Null when nothing is left.
+ * A car's specification, from the model registry's records of its model: the records of its year, or
+ * of the nearest year listed; of those, the one of its trim, else the first. Records with neither an
+ * engine size nor horsepower are skipped. Null when nothing is left.
  */
-export function pickSpec(recs: Record<string, unknown>[], year: number | null, trim: string | null): { engineCc: number | null; hp: number | null } | null {
-  const usable = recs
-    .map(r => ({ r, engineCc: positive(r.nefah_manoa), hp: positive(r.koah_sus) }))
-    .filter(x => x.engineCc != null || x.hp != null)
+export function pickSpec(recs: Record<string, unknown>[], year: number | null, trim: string | null): CarSpec | null {
+  const usable = recs.filter(r => positive(r.nefah_manoa) != null || positive(r.koah_sus) != null)
   if (!usable.length) return null
   const gap = (r: Record<string, unknown>) => (year == null ? 0 : positive(r.shnat_yitzur) == null ? Infinity : Math.abs(Number(r.shnat_yitzur) - year))
-  const nearest = Math.min(...usable.map(x => gap(x.r)))
-  const same = usable.filter(x => gap(x.r) === nearest)
-  const agree = same.every(x => x.engineCc === same[0].engineCc && x.hp === same[0].hp)
+  const nearest = Math.min(...usable.map(gap))
+  const same = usable.filter(r => gap(r) === nearest)
   const norm = (v: unknown) => String(v ?? '').trim()
-  const pick = (!agree && trim && same.find(x => norm(x.r.ramat_gimur) === norm(trim))) || same[0]
-  return { engineCc: pick.engineCc, hp: pick.hp }
+  return specOf((trim && same.find(r => norm(r.ramat_gimur) === norm(trim))) || same[0])
 }
 
 /** The model registry's records for a car's model: by all four keys, or without the year when that finds none. */
@@ -113,7 +144,7 @@ async function specRecords(r: Record<string, unknown>) {
   return search(SPECS, keys, 100)
 }
 
-/** A car's engine size and horsepower, from its record in the private-car registry. */
+/** A car's specification, from its record in the private-car registry. */
 async function lookupSpec(r: Record<string, unknown>) {
   return pickSpec(await specRecords(r), r.shnat_yitzur ? Number(r.shnat_yitzur) : null, r.ramat_gimur == null ? null : String(r.ramat_gimur))
 }
@@ -122,6 +153,49 @@ async function lookupSpec(r: Record<string, unknown>) {
 export const engineText = (p: { engineCc: number | null; fuel: string | null }) =>
   p.engineCc ? `${fmtNum(p.engineCc)} סמ״ק` : p.fuel?.trim() === 'חשמל' ? 'חשמלי' : null
 export const hpText = (p: { hp: number | null }) => (p.hp ? `${fmtNum(p.hp)} כ״ס` : null)
+const kg = (n: number) => `${fmtNum(n)} ק״ג`
+
+/** A row of the specification: a label, its value, and a line saying what it means when that is not obvious. */
+export type SpecRow = { k: string; v: string; hint?: string }
+
+/** The specification in titled groups, in reading order; empty values, and groups left empty, are left out. */
+export function specGroups(p: CarProfile): { title: string; rows: SpecRow[] }[] {
+  const s = p.spec
+  const tow = s?.towBrakedKg ? `${kg(s.towBrakedKg)} עם בלמים${s.towUnbrakedKg ? ` · ${fmtNum(s.towUnbrakedKg)} בלי` : ''}` : s?.towUnbrakedKg ? `${kg(s.towUnbrakedKg)} בלי בלמים` : null
+  const row = (k: string, v: string | null | undefined, hint?: string): SpecRow | null => (v ? { k, v, ...(hint ? { hint } : {}) } : null)
+  const groups = [
+    {
+      title: 'מנוע וביצועים',
+      rows: [
+        row('נפח מנוע', engineText(p)),
+        row('כוח סוס', hpText(p)),
+        row('תיבת הילוכים', s?.gearbox),
+        row('הנעה', s?.drive),
+        row('דגם מנוע', p.engineCode),
+      ],
+    },
+    {
+      title: 'מידות ומשקל',
+      rows: [
+        row('מושבים', s?.seats ? String(s.seats) : null),
+        row('דלתות', s?.doors ? String(s.doors) : null),
+        row('משקל כולל', s?.weightKg ? kg(s.weightKg) : null),
+        row('כושר גרירה', tow),
+        row('צמיג אחורי', p.rearTyres),
+      ],
+    },
+    {
+      title: 'בטיחות וסביבה',
+      rows: [
+        row('כריות אוויר', s?.airbags ? String(s.airbags) : null),
+        row('מערכות בטיחות', p.safety != null ? `${p.safety} מתוך 8` : null, 'מדד משרד התחבורה למערכות סיוע לנהג, מ־0 עד 8. משפיע על ההנחה בביטוח.'),
+        row('קבוצת זיהום', p.pollution ? `${p.pollution} מתוך 15` : null, 'מדד משרד התחבורה לזיהום אוויר, מ־1 (הנקי ביותר) עד 15.'),
+        row('פליטת CO₂', s?.co2 ? `${fmtNum(s.co2)} גר׳/ק״מ` : null),
+      ],
+    },
+  ]
+  return groups.map(g => ({ title: g.title, rows: g.rows.filter((r): r is SpecRow => r != null) })).filter(g => g.rows.length > 0)
+}
 
 /** What a buyer (or a price list) asks about a car: its trim, its past owners, its km at the last test. */
 export interface CarProfile extends PlateInfo {
@@ -134,6 +208,11 @@ export interface CarProfile extends PlateInfo {
   changes: string[] // structural change, LPG, colour, tyres
   owners: { date: string; type: string }[] // each change of ownership, oldest first (YYYY-MM)
   newPrice: { price: number; year: number; importer: string | null } | null // its list price when new
+  spec: CarSpec | null // the model registry's specification of its model and trim
+  safety: number | null // the safety-equipment level, 0–8 (insurers use it)
+  pollution: number | null // the pollution group, 1 (cleanest) – 15
+  engineCode: string | null // the engine's model code
+  rearTyres: string | null // the rear tyre size, when it is not the front one's
 }
 
 async function records(resource: string, digits: string, limit = 1) {
@@ -206,5 +285,11 @@ export async function lookupProfile(plate: string): Promise<CarProfile | null> {
     newPrice: listed ? { price: listed.mehir as number, year: Number(listed.shnat_yitzur), importer: str(listed.shem_yevuan) } : null,
     engineCc: spec?.engineCc ?? null,
     hp: spec?.hp ?? null,
+    spec,
+    // 0 is a real level here (no safety equipment); only empty is unknown
+    safety: text(r.ramat_eivzur_betihuty) != null && Number.isFinite(Number(r.ramat_eivzur_betihuty)) ? Number(r.ramat_eivzur_betihuty) : null,
+    pollution: positive(r.kvutzat_zihum),
+    engineCode: text(r.degem_manoa),
+    rearTyres: text(r.zmig_ahori) && text(r.zmig_ahori) !== text(r.zmig_kidmi) ? text(r.zmig_ahori) : null,
   }
 }
