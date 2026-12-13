@@ -376,14 +376,6 @@ export function PriceScreen({ openCars, openSettings }: { openCars(): void; open
                 </span>
               </div>
             )}
-            {p.newPrice && (
-              <div className="pv-lines">
-                <div className="pf-row">
-                  <span>מחיר כחדש ({p.newPrice.year})</span>
-                  <b>{fmtMoney(p.newPrice.price)}</b>
-                </div>
-              </div>
-            )}
             <p className="pv-note">
               {estimate
                 ? 'ההערכה מחושבת ממחיר הרכב כחדש (מחירון היבואן), לפי הגיל, הק״מ, היד וסוג הבעלות. היא לא מחירון, והמחיר בפועל יכול להיות שונה.'
