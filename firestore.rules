@@ -8,7 +8,9 @@ rules_version = '2';
 //   meta/family                which family this user belongs to
 //   meta/prefs                 when to send push reminders
 //   meta/order                 this person's order of the cars (the first opens at start)
-//   meta/vault                 the car codes, sealed on the device (src/lib/vault.ts); never the family's
+//   meta/vault                 the car codes, sealed on the device (src/lib/vault.ts); this person's only
+//   meta/key                   the public key the family seals car codes to
+//   shared/<member uid>        this person's car codes, sealed to that family member
 //   push/<id>                  a phone with push reminders on (meta/notified is the server's own)
 // Families: families/<fid> lists its members; invites/<code> lets someone join for 7 days.
 // Members of the same family can reach each other's cars and everything about them; only a car's
@@ -83,6 +85,13 @@ service cloud.firestore {
         );
       }
 
+      // this very write moves the count by one file, and names it (lastFile alone may be left from the write before)
+      function counts(uid, fileId, by) {
+        let q = /databases/$(database)/documents/users/$(uid)/meta/quota;
+        return getAfter(q).data.lastFile == fileId
+          && getAfter(q).data.files == (exists(q) ? get(q).data.files : 0) + by;
+      }
+
       // ── which family: only one the user is really a member of ──
       match /meta/family {
         allow read: if signedIn(uid);
@@ -110,17 +119,39 @@ service cloud.firestore {
           && request.resource.data.cars.size() <= 50;
       }
 
-      // ── the car codes, sealed before they get here: this person only, not even their family ──
+      // ── the public key the family seals codes to: they read it, only its owner sets it ──
+      match /meta/key {
+        allow read: if canAccess(uid);
+        allow delete: if signedIn(uid);
+        allow create, update: if signedIn(uid)
+          && request.resource.data.keys().hasOnly(['pub'])
+          && request.resource.data.pub is string && request.resource.data.pub.size() <= 200;
+      }
+
+      // ── my codes sealed to one member: written by me, read by that member while we are a family ──
+      match /shared/{member} {
+        allow read: if signedIn(uid) || (request.auth != null && request.auth.uid == member && family(uid));
+        allow delete: if signedIn(uid);
+        allow create, update: if signedIn(uid)
+          && request.resource.data.keys().hasOnly(['to', 'from', 'src', 'codes'])
+          && request.resource.data.to is string && request.resource.data.to.size() <= 200
+          && request.resource.data.from is string && request.resource.data.from.size() <= 200
+          && request.resource.data.src is string && request.resource.data.src.size() <= 60
+          && request.resource.data.codes is map && request.resource.data.codes.size() <= 100;
+      }
+
+      // ── the vault: car codes, sealed before they get here. This person only, not even their family ──
       match /meta/vault {
         allow read, delete: if signedIn(uid);
         allow create, update: if signedIn(uid)
-          && request.resource.data.keys().hasOnly(['v', 'kid', 'salt', 'pass', 'bio', 'codes'])
+          && request.resource.data.keys().hasOnly(['v', 'kid', 'salt', 'pass', 'bio', 'codes', 'share'])
           && request.resource.data.v == 1
           && request.resource.data.kid is string && request.resource.data.kid.size() <= 40
           && request.resource.data.salt is string && request.resource.data.salt.size() <= 60
           && request.resource.data.pass.keys().hasOnly(['iv', 'data', 'salt', 'iters'])
           && request.resource.data.bio is list && request.resource.data.bio.size() <= 10
-          && request.resource.data.codes is map && request.resource.data.codes.size() <= 100;
+          && request.resource.data.codes is map && request.resource.data.codes.size() <= 100
+          && (!('share' in request.resource.data) || request.resource.data.share.keys().hasOnly(['pub', 'priv']));
       }
 
       // ── when to send push reminders: days before (30, 14, 7, 1, 0), once overdue, family cars too ──
@@ -164,11 +195,11 @@ service cloud.firestore {
           && request.resource.data.parts * 716800 >= request.resource.data.size
           && request.resource.data.type is string && request.resource.data.type.size() <= 80
           && request.resource.data.name is string && request.resource.data.name.size() <= 40
-          && getAfter(/databases/$(database)/documents/users/$(uid)/meta/quota).data.lastFile == fileId;
+          && counts(uid, fileId, 1);
         // files from before the count were never counted; counted ones are taken off it as they go
         allow delete: if canAccess(uid)
           && (!('counted' in resource.data)
-            || getAfter(/databases/$(database)/documents/users/$(uid)/meta/quota).data.lastFile == fileId);
+            || counts(uid, fileId, -1));
 
         match /parts/{n} {
           allow read, delete: if canAccess(uid);

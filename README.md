@@ -5,7 +5,7 @@ A Hebrew (RTL) PWA that keeps everything about your cars in one place: km, servi
 - **Smart km.** The app estimates today's km from your last reading and your own daily average. A weekly card asks “is it about right?”.
 - **Plate lookup.** Type the plate number and make, model, year, colour and the test expiry come from the Ministry of Transport open data (data.gov.il).
 - **Reminders.** Each item (service, test, insurance, tyres, brakes, battery, custom) is due at a km limit or a date, whichever comes first. You can export them to the phone calendar (.ics) with an alert 7 days before.
-- **The car's code.** The immobiliser code, sealed on the device (AES-256-GCM) before it is saved, and opened with a fingerprint or face (a passkey) or with the vault password. The server and the family never see it; without the password and the passkey it cannot be recovered.
+- **The car's code.** The immobiliser code, sealed on the device (AES-256-GCM) before it is saved, and opened with a fingerprint or face (a passkey) or with the vault password. Each family member opens it with a password of their own (it is sealed to each one separately), and the server never sees it; without the password and the passkey it cannot be recovered.
 - **Cloud.** Firebase on the free Spark plan: Google login and Firestore (works offline and syncs), which also holds the photos and receipts, compressed. Each user can reach only their own data. Without Firebase settings the app runs in local mode, with the data in the browser.
 
 ## Demo
@@ -39,6 +39,15 @@ With no `.env`, the app runs in **local mode**. That is enough to try everything
    ```
 
 Data layout: `users/<uid>/<table>/<id>`, and files in `users/<uid>/files/<id>` (base64, up to 700 KB each; photos are compressed to WebP first). No Storage, so no Blaze plan. [`firestore.rules`](firestore.rules) lets each user reach only their own folder.
+
+## Tests
+
+```bash
+npm test             # the app's logic
+npm run test:rules   # who may read and write what, on a local Firestore emulator (needs Java 21 or newer)
+```
+
+GitHub runs both, and the build, on every push to `main` and every pull request ([`checks.yml`](.github/workflows/checks.yml)). Vercel runs `npm test` before each build, so a failing test stops the release. The rules themselves are deployed by hand (above).
 
 ## Deploy (Vercel)
 

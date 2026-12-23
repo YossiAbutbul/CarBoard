@@ -9,5 +9,7 @@ supabase/.temp
 *.tsbuildinfo
 public/pdfjs/
 
+firestore-debug.log
+
 .vercel
 .env*
