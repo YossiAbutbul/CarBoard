@@ -97,9 +97,11 @@ describe('reminders', () => {
       km,
     )
     expect(rs.map(r => r.item.id)).toEqual(['b', 'c', 'a', 'd'])
-    // overdue: the status says so; the headline is just how far past
+    // overdue: the status says so; the headline is how far past
     expect(rs[0].status).toBe('overdue')
-    expect(rs[0].headline).toBe('1,000 ק״מ')
+    expect(rs[0].headline).toBe('לפני 1,000 ק״מ')
+    const late = buildReminders([item({ id: 'e', due_date: addDays(todayIso(), -4) })], km)
+    expect(late[0].headline).toBe('לפני 4 ימים')
   })
 })
 

@@ -100,7 +100,7 @@ export function ServiceSheet({ onClose, kind = 'service', record }: { onClose():
           </div>
         </div>
         <label className="lbl">כותרת (לא חובה)</label>
-        <input className="in" value={title} onChange={e => setTitle(e.target.value)} placeholder={type === 'service' ? `טיפול ${fmtNum(Math.round(Number(kmV || 0) / 1000) * 1000)}` : KIND[type].label} />
+        <input className="in" value={title} onChange={e => setTitle(e.target.value)} placeholder={type === 'service' && Number(kmV || guess) ? `טיפול ${fmtNum(Math.round(Number(kmV || guess) / 1000) * 1000)}` : KIND[type].label} />
         <label className="lbl">הערות</label>
         <textarea className="in" value={notes} onChange={e => setNotes(e.target.value)} placeholder="מה הוחלף, מה המליצו…" />
         <label className="lbl">קבלה</label>

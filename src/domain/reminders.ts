@@ -19,11 +19,11 @@ export function buildReminders(items: Item[], km: KmEstimate): Reminder[] {
       let detail = 'הקש להגדרה'
       if (d.status !== 'unset') {
         if (d.by === 'km' && d.kmLeft != null) {
-          // overdue: just how far past (the red "עבר המועד" next to it says the rest)
-          headline = fmtKm(Math.abs(d.kmLeft))
+          // overdue: how far past, said as past ("4 days" alone reads as days left)
+          headline = `${d.kmLeft < 0 ? 'לפני ' : ''}${fmtKm(Math.abs(d.kmLeft))}`
           detail = d.days != null && d.days >= 0 ? `≈ עוד ${fmtDays(d.days)}` : `יעד ${fmtKm(item.due_km!)}`
         } else if (d.days != null) {
-          headline = d.days === 0 ? 'היום' : fmtDays(d.days)
+          headline = d.days === 0 ? 'היום' : `${d.days < 0 ? 'לפני ' : ''}${fmtDays(d.days)}`
           detail = `עד ${fmtDate(item.due_date!)}`
         }
       }

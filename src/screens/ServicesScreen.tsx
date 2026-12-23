@@ -60,8 +60,9 @@ export function ServicesScreen({ open, openCars, openSettings }: { open: OpenShe
           {/* the nearest service that is due (not the test or the insurance); opens that reminder */}
           <GlanceCell
             k="הטיפול הקרוב"
-            v={next ? next.headline : 'אין'}
-            d={next ? next.item.label : 'אין תזכורת'}
+            // as on home: the unit moves to the line below so the number fits the narrow cell
+            v={next ? next.headline.replace(' ק״מ', '') : 'אין'}
+            d={next ? (next.headline.endsWith('ק״מ') ? `ק״מ · ${next.item.label}` : next.item.label) : 'אין תזכורת'}
             s={next?.status}
             onClick={next ? () => open({ t: 'item', item: next.item }) : undefined}
           />

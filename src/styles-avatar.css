@@ -439,13 +439,13 @@ svg.i { stroke-width: 1.8; }
 .state-pill::before { width: 7px; height: 7px; }
 .glance { gap: 7px; margin-top: 16px; }
 .glance button { padding: 8px 10px; gap: 2px; border-radius: 14px; }
-.glance .k { font-size: 10.5px; }
+.glance .k { font-size: 12px; opacity: 0.85; }
 .glance .v { font-size: 16px; }
-.glance .d { font-size: 10px; }
+.glance .d { font-size: 11.5px; opacity: 0.9; }
 .hero { padding-bottom: 14px; }
 .hero .bar .title { font-size: 14px; }
 .actions { gap: 7px; }
-.actions button { padding: 9px 4px 7px; gap: 4px; font-size: 11px; }
+.actions button { padding: 9px 4px 7px; gap: 4px; font-size: 12px; }
 .actions button svg.i { width: 19px; height: 19px; }
 .sec { margin: 16px 2px 8px; }
 .sec h2 { font-size: 16px; }
@@ -453,8 +453,8 @@ svg.i { stroke-width: 1.8; }
 .tiles { gap: 7px; }
 .tile { min-height: 78px; padding: 11px 12px; }
 .tile .l { font-size: 12.5px; }
-.tile .s { font-size: 11px; }
-.tile .state, .tile .chip { font-size: 11px; }
+.tile .s { font-size: 12px; }
+.tile .state, .tile .chip { font-size: 12px; }
 .tile .v { font-size: 18px; padding-top: 6px; }
 .tile .l svg.i { width: 16px; height: 16px; }
 .nav button svg.i { width: 21px; height: 21px; }
@@ -806,7 +806,7 @@ html, body { overscroll-behavior-y: none; }
 .tile .tbar { margin-top: 8px; height: 5px; border-radius: 3px; background: #dfe5ee; overflow: hidden; }
 .tile .tbar i { display: block; height: 100%; border-radius: 3px; background: var(--c); }
 .tile .tfoot { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; margin-top: 6px; }
-.tile .tfoot .when { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tile .tfoot .when { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tile .tbar.unset-bar { background: #dfe5ee; }
 .tile .set-cta { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 600; color: #1c69d4; }
 .tile .set-cta svg.i { width: 13px; height: 13px; }

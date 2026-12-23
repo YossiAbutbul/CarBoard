@@ -20,7 +20,7 @@
   .rail-mark .rail-dial { width: 32px; height: 32px; }
   .rail-mark .rail-dial .track { opacity: 1; }
   .rail-mark .rail-dial .needle { animation: none; }
-  .rail button { width: 60px; padding: 9px 0 7px; border-radius: 14px; display: grid; justify-items: center; gap: 4px; font-size: 11px; font-weight: 500; color: #7b8794; transition: background 0.15s, color 0.15s; }
+  .rail button { width: 60px; padding: 9px 0 7px; border-radius: 14px; display: grid; justify-items: center; gap: 4px; font-size: 12px; font-weight: 500; color: var(--muted); transition: background 0.15s, color 0.15s; }
   .rail button svg.i { width: 21px; height: 21px; stroke-width: 1.6; }
   .rail button:hover { background: var(--card); color: var(--ink); }
   .rail button.on { background: #e8f0fc; color: #1c69d4; font-weight: 600; }
@@ -37,7 +37,7 @@
   .pane-sum { display: flex; flex-wrap: wrap; gap: 5px; }
   .pane-sum span { font-size: 11.5px; font-weight: 600; padding: 3px 9px; border-radius: 99px; background: #fff; color: var(--ink-2); }
   .pane-car.on .pane-sum span { background: var(--card); }
-  .pane-sum span[data-s='soon'] { color: var(--soon); }
+  .pane-sum span[data-s='soon'] { color: var(--ct); }
   .pane-sum span[data-s='due'] { color: var(--due); }
   .pane-sum span[data-s='overdue'] { color: var(--overdue); }
   .pane-edit { position: absolute; left: 6px; top: 6px; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: #9aa3ae; opacity: 0; transition: opacity 0.15s, background 0.15s; }
@@ -90,11 +90,12 @@
 }
 /* the side column on home appears once there is room for it beside the cards */
 @media (min-width: 1360px) {
-  .shell.desk .home { display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 26vw, 420px); grid-template-rows: auto auto 1fr; column-gap: 24px; align-items: start; }
+  .shell.desk .home { display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 26vw, 420px); grid-template-rows: auto auto auto 1fr; column-gap: 24px; align-items: start; }
   .shell.desk .home > .hero { grid-column: 1 / -1; grid-row: 1; }
   .shell.desk .home > .sec { grid-column: 1; grid-row: 2; }
   .shell.desk .home > .tiles { grid-column: 1; grid-row: 3; align-content: start; }
-  .shell.desk .home > .home-duo, .shell.desk .home > .home-duo:not(:has(.confirm)) { grid-column: 2; grid-row: 2 / 4; display: grid; grid-template-columns: 1fr; gap: 14px; margin-top: 24px; }
+  .shell.desk .home > .code-row { grid-column: 1; grid-row: 4; }
+  .shell.desk .home > .home-duo, .shell.desk .home > .home-duo:not(:has(.confirm)) { grid-column: 2; grid-row: 2 / 5; display: grid; grid-template-columns: 1fr; gap: 14px; margin-top: 24px; }
   .shell.desk .home-duo:not(:has(.confirm)) .actions, .shell.desk .home-duo .actions { grid-template-columns: 1fr 1fr; }
   .shell.desk .upcoming { display: grid; gap: 2px; background: var(--card); border-radius: 20px; padding: 16px 14px 10px; }
   .upcoming h3 { margin: 0 6px 8px; font-size: 15px; font-weight: 700; }
@@ -107,7 +108,7 @@
   .upcoming .u-l b { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .upcoming .u-l small { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .upcoming .u-v { font-size: 13px; font-weight: 700; white-space: nowrap; color: var(--ink); }
-  .upcoming [data-s='soon'] .u-v { color: var(--soon); }
+  .upcoming [data-s='soon'] .u-v { color: var(--ct); }
   .upcoming [data-s='due'] .u-v { color: var(--due); }
   .upcoming [data-s='overdue'] .u-v { color: var(--overdue); }
 }

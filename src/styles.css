@@ -17,7 +17,7 @@
   --card: #f3f4f6;
   --ink: #0f1720;
   --ink-2: #3c4653;
-  --muted: #7a8491;
+  --muted: #5f6975; /* 4.5:1 or more on white and on the grey cards */
   --line: #e1e5ea;
   --soft: #e9ebee;
   --blue: #1c69d4;
@@ -28,8 +28,8 @@
   --ok: #1f9d5c;
   --soon: #d08a00;
   --due: #e0631d;
-  --overdue: #d6322b;
-  --unset: #a9b0ba;
+  --overdue: #cc2b25;
+  --unset: #a9b0ba; /* dots and bars only: too pale for text */
   --font: 'Noto Sans Hebrew', 'Noto Sans', 'Segoe UI', sans-serif;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --r: 14px;
@@ -77,8 +77,10 @@ svg.i { width: 20px; height: 20px; flex: none; stroke: currentColor; fill: none;
 .tile .v small { font-size: 12px; font-weight: 400; color: var(--muted); letter-spacing: 0; }
 .tile .row { display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 10px; color: var(--ink-2); }
 .tile .row svg.i { width: 18px; height: 18px; }
-.state { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--c, var(--muted)); font-weight: 500; margin-top: 2px; }
-.state::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.state { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ct, var(--muted)); font-weight: 500; margin-top: 2px; }
+.state::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--c, currentColor); }
+/* --ct: the same status as text, dark enough to read (the bright one is for dots and bars) */
+[data-s='ok'] { --ct: #14703f; } [data-s='soon'] { --ct: #8a5b00; } [data-s='due'] { --ct: #a8430c; } [data-s='overdue'] { --ct: var(--overdue); } [data-s='booked'] { --ct: var(--blue-ink); }
 [data-s='ok'] { --c: var(--ok); } [data-s='soon'] { --c: var(--soon); } [data-s='due'] { --c: var(--due); } [data-s='overdue'] { --c: var(--overdue); } [data-s='booked'] { --c: var(--blue); } [data-s='unset'] { --c: var(--unset); }
 .meter { height: 4px; border-radius: 4px; background: var(--soft); margin-top: 10px; overflow: hidden; }
 .meter i { display: block; height: 100%; border-radius: 4px; background: var(--c, var(--blue)); margin-inline-start: 0; transition: width 0.8s var(--ease); }
@@ -170,7 +172,7 @@ textarea.in { min-height: 76px; resize: vertical; }
   box-shadow: 0 -1px 0 rgba(15, 23, 32, 0.06); padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
 }
 .nav > div { display: flex; width: 100%; max-width: 460px; justify-content: space-between; }
-.nav button { flex: 1; display: grid; justify-items: center; gap: 2px; padding: 4px 0 2px; font-size: 10.5px; font-weight: 500; color: #8c95a1; letter-spacing: 0.01em; transition: color 0.2s; }
+.nav button { flex: 1; display: grid; justify-items: center; gap: 2px; padding: 4px 0 2px; font-size: 12px; font-weight: 500; color: var(--muted); transition: color 0.2s; }
 .nav button span.ico { display: grid; place-items: center; width: 56px; height: 30px; border-radius: 15px; transition: background 0.25s var(--ease); }
 .nav button svg.i { width: 22px; height: 22px; stroke-width: 1.5; }
 .nav button.on { color: var(--ink); font-weight: 600; }
@@ -209,7 +211,7 @@ textarea.in { min-height: 76px; resize: vertical; }
 .year { display: flex; justify-content: space-between; align-items: baseline; margin: 22px 4px 8px; }
 .year span:first-child { font-size: 19px; font-weight: 600; letter-spacing: -0.02em; }
 .year span:last-child { font-size: 14px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
-.foot { text-align: center; margin-top: 30px; font-size: 12px; color: var(--unset); font-weight: 600; letter-spacing: 0.08em; }
+.foot { text-align: center; margin-top: 30px; font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: 0.08em; }
 
 .tile .l svg.i { width: 18px; height: 18px; color: var(--muted); }
 
