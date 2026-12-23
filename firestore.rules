@@ -8,6 +8,7 @@ rules_version = '2';
 //   meta/family                which family this user belongs to
 //   meta/prefs                 when to send push reminders
 //   meta/order                 this person's order of the cars (the first opens at start)
+//   meta/vault                 the car codes, sealed on the device (src/lib/vault.ts); never the family's
 //   push/<id>                  a phone with push reminders on (meta/notified is the server's own)
 // Families: families/<fid> lists its members; invites/<code> lets someone join for 7 days.
 // Members of the same family can reach each other's cars and everything about them; only a car's
@@ -107,6 +108,19 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['cars'])
           && request.resource.data.cars is list
           && request.resource.data.cars.size() <= 50;
+      }
+
+      // ── the car codes, sealed before they get here: this person only, not even their family ──
+      match /meta/vault {
+        allow read, delete: if signedIn(uid);
+        allow create, update: if signedIn(uid)
+          && request.resource.data.keys().hasOnly(['v', 'kid', 'salt', 'pass', 'bio', 'codes'])
+          && request.resource.data.v == 1
+          && request.resource.data.kid is string && request.resource.data.kid.size() <= 40
+          && request.resource.data.salt is string && request.resource.data.salt.size() <= 60
+          && request.resource.data.pass.keys().hasOnly(['iv', 'data', 'salt', 'iters'])
+          && request.resource.data.bio is list && request.resource.data.bio.size() <= 10
+          && request.resource.data.codes is map && request.resource.data.codes.size() <= 100;
       }
 
       // ── when to send push reminders: days before (30, 14, 7, 1, 0), once overdue, family cars too ──

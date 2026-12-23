@@ -1,6 +1,7 @@
-import { arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocs, increment, setDoc, updateDoc, writeBatch } from 'firebase/firestore'
+import { arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocs, increment, runTransaction, setDoc, updateDoc, writeBatch } from 'firebase/firestore'
 import type { Data, Table } from '../types'
 import type { Family, FamilyApi, Store } from './store'
+import type { VaultRecord } from '../lib/vault'
 import { db } from './firebase'
 import { uid } from '../lib/uid'
 import { blobToBase64, compressImage } from '../lib/image'
@@ -30,6 +31,8 @@ export function firebaseStore(userId: string): Store {
   const col = (root: string, t: Table | 'files') => collection(fs, 'users', root, t)
   const row = (root: string, t: Table | 'files', id: string) => doc(fs, 'users', root, t, id)
   const quotaOf = (root: string) => doc(fs, 'users', root, 'meta', 'quota') // bytes and files stored, checked by the rules
+
+  const vaultDoc = doc(fs, 'users', userId, 'meta', 'vault') // the sealed car codes; the rules open it to me only
 
   let roots = [userId] // whose folders are loaded: me, and my family
   let family: Family | null = null
@@ -141,6 +144,23 @@ export function firebaseStore(userId: string): Store {
     mode: 'cloud',
     userId,
     family: familyApi,
+    vault: {
+      async load() {
+        const s = await getDoc(vaultDoc)
+        return s.exists() ? (s.data() as VaultRecord) : null
+      },
+      // a transaction needs a connection: a code is never "saved" while it waits on one device
+      change: f =>
+        runTransaction(fs, async t => {
+          const s = await t.get(vaultDoc)
+          const cur = s.exists() ? (s.data() as VaultRecord) : null
+          const next = f(cur)
+          if (next === cur) return cur
+          if (next) t.set(vaultDoc, next)
+          else t.delete(vaultDoc)
+          return next
+        }),
+    },
     owns: (_t, id) => rootOf(id) === userId,
     async loadAll() {
       await loadFamily()

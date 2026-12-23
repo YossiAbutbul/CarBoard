@@ -5,6 +5,7 @@ A Hebrew (RTL) PWA that keeps everything about your cars in one place: km, servi
 - **Smart km.** The app estimates today's km from your last reading and your own daily average. A weekly card asks “is it about right?”.
 - **Plate lookup.** Type the plate number and make, model, year, colour and the test expiry come from the Ministry of Transport open data (data.gov.il).
 - **Reminders.** Each item (service, test, insurance, tyres, brakes, battery, custom) is due at a km limit or a date, whichever comes first. You can export them to the phone calendar (.ics) with an alert 7 days before.
+- **The car's code.** The immobiliser code, sealed on the device (AES-256-GCM) before it is saved, and opened with a fingerprint or face (a passkey) or with the vault password. The server and the family never see it; without the password and the passkey it cannot be recovered.
 - **Cloud.** Firebase on the free Spark plan: Google login and Firestore (works offline and syncs), which also holds the photos and receipts, compressed. Each user can reach only their own data. Without Firebase settings the app runs in local mode, with the data in the browser.
 
 ## Demo

@@ -62,13 +62,14 @@ export function AppDataProvider({ store: raw, children }: { store: Store; childr
   // that each save, change or delete is also applied to the copy in memory, so the screen updates
   // without reading everything again (a full read costs ~5 requests per family member).
   const store = useMemo(() => {
-    const s = tracked({ ...raw, family: raw.family && tracked(raw.family) } as Store)
+    const s = tracked({ ...raw, family: raw.family && tracked(raw.family), vault: tracked(raw.vault) } as Store)
     const apply = (t: Table, f: (rows: Row[]) => Row[]) => {
       dataRef.current = { ...dataRef.current, [t]: f(dataRef.current[t] as unknown as Row[]) }
     }
     return {
       ...s,
       family: s.family,
+      vault: s.vault,
       loadAll: () => s.loadAll(),
       async insert(t, r) {
         await s.insert(t, r)

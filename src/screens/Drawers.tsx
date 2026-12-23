@@ -380,7 +380,11 @@ export function SettingsDrawer({
               style={{ marginTop: 14 }}
               question="לאפס את כל הנתונים?" detail="כל הרכבים, הטיפולים, המסמכים והקבצים יימחקו. אי אפשר לבטל." confirmLabel="איפוס"
               onConfirm={async () => {
-                await actions.resetAll()
+                try {
+                  await actions.resetAll()
+                } catch (e) {
+                  return void ask({ title: 'האיפוס לא הושלם', text: userMessage(e), confirm: 'הבנתי', cancel: 'סגירה' })
+                }
                 await store.wipeFiles?.().catch(() => {}) // a file that is already gone must not stop the reset
                 try {
                   for (const k of Object.keys(localStorage)) if (k.startsWith('car-records:')) localStorage.removeItem(k)

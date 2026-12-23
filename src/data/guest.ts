@@ -48,6 +48,13 @@ export async function moveGuestData(cloud: Store) {
     }
     for (const f of local.fuel ?? []) await cloud.insert('fuel', f)
   }
+  // The codes move sealed as they are, with their password. An account that already has a vault keeps
+  // its own: the guest's stays on this device, and the car's code sheet offers to bring the code over.
+  const vault = await localStore.vault.load()
+  if (vault) {
+    const now = await cloud.vault.change(cur => cur ?? vault)
+    if (now?.kid === vault.kid) await localStore.vault.change(() => null)
+  }
   await clearLocal()
   await localStore.wipeFiles?.()
   setGuest(false)

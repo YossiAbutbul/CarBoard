@@ -6,6 +6,7 @@ import { findDuplicateFuel } from '../domain/fuel'
 import { readingError } from '../domain/odometer'
 import { addMonths, todayIso } from '../lib/dates'
 import { uid } from '../lib/uid'
+import { dropCode } from '../lib/vault'
 
 export function makeActions(store: Store, getData: () => Data, refresh: () => Promise<void>) {
   const readingsOf = (carId: string) => getData().readings.filter(r => r.car_id === carId)
@@ -77,12 +78,14 @@ export function makeActions(store: Store, getData: () => Data, refresh: () => Pr
       for (const t of ['readings', 'items', 'services', 'documents', 'fuel'] as const)
         for (const r of d[t].filter(x => x.car_id === id)) await store.remove(t, r.id)
       await store.remove('cars', id)
+      await store.vault.change(dropCode(id)).catch(() => {}) // offline: what stays is sealed, and no car points to it
       await dropFiles(files)
       await refresh()
     },
     /** Deletes every car and everything that belongs to it. */
     async resetAll() {
       const d = getData()
+      await store.vault.change(() => null) // first: if it cannot be deleted now, nothing is
       // only my own rows: a family member's cars stay theirs
       for (const t of ['readings', 'items', 'services', 'documents', 'fuel', 'cars'] as const)
         for (const r of d[t]) if (store.owns?.(t, r.id) !== false) await store.remove(t, r.id)

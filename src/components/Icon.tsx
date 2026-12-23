@@ -47,6 +47,8 @@ import {
   Lightbulb,
   Sparkles,
   KeyRound,
+  Fingerprint,
+  LockKeyhole,
   TriangleAlert,
   Tag,
   createLucideIcon,
@@ -95,6 +97,8 @@ const ICONS = {
   lights: Lightbulb,
   wash: Sparkles,
   key: KeyRound,
+  finger: Fingerprint,
+  lock: LockKeyhole,
   // document kinds
   licence: IdCard,
   driver: Contact,

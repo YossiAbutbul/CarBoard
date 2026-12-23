@@ -24,7 +24,7 @@ export function HomeScreen({
   openSettings(): void
   userName: string | null
 }) {
-  const { car, km, reminders, actions } = useApp()
+  const { car, km, reminders, actions, store } = useApp()
   const [hidden, setHidden] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const kmShown = useCountUp(km.value)
@@ -175,6 +175,20 @@ export function HomeScreen({
       {/* PC only: what is coming up, in date order (the phone has no room for it beside the cards) */}
       <Upcoming reminders={reminders} open={open} />
       </div>
+
+      {/* the car's code: only for whoever added the car */}
+      {store.owns?.('cars', car.id) !== false && (
+        <button className="code-row" onClick={() => open({ t: 'code', car })}>
+          <span className="ic">
+            <Icon name="lock" />
+          </span>
+          <span className="code-row-l">
+            <b>קוד הרכב</b>
+            <small>מוצפן, ונפתח רק אצלך</small>
+          </span>
+          <Icon name="forward" />
+        </button>
+      )}
 
       <div className="sec">
         <h2>מצב הרכב</h2>

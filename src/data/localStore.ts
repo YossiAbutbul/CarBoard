@@ -1,9 +1,11 @@
-import { get, set, del, delMany, keys } from 'idb-keyval'
+import { get, set, del, delMany, keys, update } from 'idb-keyval'
 import type { Data, Table } from '../types'
 import { emptyData, type Store } from './store'
 import { uid } from '../lib/uid'
+import type { VaultRecord } from '../lib/vault'
 
 const KEY = 'car-records:data'
+const VAULT = 'car-records:vault'
 const urls = new Map<string, string>()
 
 async function read(): Promise<Data> {
@@ -13,6 +15,14 @@ async function read(): Promise<Data> {
 /** Demo mode: everything stays in this browser (IndexedDB). */
 export const localStore: Store = {
   mode: 'local',
+  vault: {
+    load: async () => ((await get(VAULT)) as VaultRecord | null | undefined) ?? null,
+    async change(f) {
+      let next: VaultRecord | null = null
+      await update<VaultRecord | null>(VAULT, cur => (next = f(cur ?? null)))
+      return next
+    },
+  },
   loadAll: read,
   async insert(table, row) {
     const d = await read()

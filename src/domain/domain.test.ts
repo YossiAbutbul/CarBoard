@@ -6,6 +6,7 @@ import { buildReminders } from './reminders'
 import { notesFor, stepFor, targetKey } from './notify'
 import { makeActions } from '../data/actions'
 import { emptyData, type Store } from '../data/store'
+import { createVault, sealCode, type VaultRecord } from '../lib/vault'
 import { addDays, todayIso } from '../lib/dates'
 import { defaultItems, STARTER } from './defaults'
 
@@ -108,9 +109,11 @@ const removed: string[] = []
 function memoryStore(): Store & { data: Data } {
   const data = emptyData()
   const rows = (t: Table) => data[t] as unknown as { id: string }[]
+  let vault: VaultRecord | null = null
   return {
     mode: 'local',
     data,
+    vault: { load: async () => vault, change: async f => (vault = f(vault)) },
     loadAll: async () => structuredClone(data),
     insert: async (t, row) => void rows(t).push(structuredClone(row) as never),
     update: async (t, id, patch) => {
@@ -246,6 +249,19 @@ describe('fixes from the walk-through', () => {
     await actions.saveService({ car_id: id, type: 'oil', title: 'שמן', date: todayIso(), km: 50500, price: null, garage: null, notes: null, receipt: 'mem:r1' })
     await actions.deleteCar(id)
     expect(removed.sort()).toEqual(['mem:p1', 'mem:p2', 'mem:r1'])
+  })
+
+  it("a car's code goes with the car, and the whole vault with a reset", async () => {
+    const { actions, store } = setup()
+    const a = await actions.addCar(car, 1000, null)
+    const b = await actions.addCar(car, 2000, null)
+    const v = await createVault('סוד-ארוך-123')
+    await store.vault.change(() => v.record)
+    for (const id of [a, b]) await store.vault.change(await sealCode(v, id, '4821'))
+    await actions.deleteCar(a)
+    expect(Object.keys((await store.vault.load())!.codes)).toEqual([b])
+    await actions.resetAll()
+    expect(await store.vault.load()).toBeNull()
   })
 
 })

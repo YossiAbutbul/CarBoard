@@ -343,3 +343,42 @@
 @media (max-width: 1023px) {
   body:has(:is(input:not([type='checkbox'], [type='radio'], [type='file'], [type='range']), textarea, [contenteditable='true']):focus) .nav { display: none; }
 }
+/* the car's code: its row on the home screen, and the sheet that opens it */
+.code-row { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 8px; padding: 10px 12px; border-radius: var(--r); background: var(--card); text-align: right; cursor: pointer; transition: background 0.15s; }
+.code-row:hover { background: var(--soft); }
+.code-row > svg.i { width: 18px; height: 18px; color: var(--muted); }
+.code-row-l { display: grid; flex: 1; min-width: 0; }
+.code-row-l b { font-size: 14.5px; font-weight: 600; }
+.code-row-l small { font-size: 12.5px; color: var(--muted); }
+.code-sheet { padding-bottom: 6px !important; }
+.code-sheet .btn { margin-top: 16px; }
+.code-head { display: grid; justify-items: center; gap: 4px; padding: 6px 12px 14px; text-align: center; }
+.code-ic { display: grid; place-items: center; width: 60px; height: 60px; margin-bottom: 8px; border-radius: 50%; background: #e8f0fc; color: var(--blue); }
+.code-ic svg.i { width: 28px; height: 28px; }
+.code-head b { font-size: 18px; font-weight: 600; }
+.code-head p { margin: 0; max-width: 300px; font-size: 13.5px; line-height: 1.5; color: var(--muted); }
+.code-in { direction: ltr; padding: 14px; text-align: center; font-size: 28px; font-weight: 700; letter-spacing: 0.14em; }
+.code-show { display: grid; justify-items: center; gap: 4px; padding: 10px 0 14px; text-align: center; }
+.code-show span { font-size: 14px; color: var(--muted); }
+.code-show b { max-width: 100%; padding-inline-start: 0.14em; font-size: 56px; line-height: 1.25; font-weight: 700; letter-spacing: 0.14em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; } /* the padding balances the last letter's spacing */
+.code-show b.long { font-size: 30px; }
+.code-show small { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.code-links { display: flex; justify-content: center; gap: 8px; margin-top: 12px; }
+.code-links button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; font-size: 14.5px; font-weight: 600; color: var(--blue); cursor: pointer; }
+.code-links svg.i { width: 17px; height: 17px; }
+.code-menu { overflow: hidden; border-radius: var(--r); background: #fff; }
+.code-menu button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 15px 14px; font-size: 15px; font-weight: 500; text-align: right; cursor: pointer; }
+.code-menu button + button { border-top: 1px solid var(--line); }
+.code-menu button.danger { color: var(--overdue); }
+.code-menu svg.i { width: 19px; height: 19px; }
+.code-or { margin: 18px 0 0; text-align: center; font-size: 12.5px; color: var(--muted); }
+.code-msg { margin-top: 12px; text-align: center; }
+.code-sheet .sheet-foot { box-shadow: none; }
+.code-sheet form:not(:last-child) .sheet-foot { margin-bottom: 0; padding-bottom: 4px; }
+.code-sheet .sheet-foot .err { text-align: center; }
+/* typing: only what is needed, so all of it fits above the keyboard */
+html.kb .code-head { padding: 0 0 8px; }
+html.kb .code-head .code-ic, html.kb .code-head p { display: none; }
+html.kb .code-head b { font-size: 16px; }
+html.kb .code-in { padding: 9px; font-size: 24px; }
+html.kb .code-sheet .lbl { margin-top: 8px; }

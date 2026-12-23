@@ -31,6 +31,7 @@ import { ItemSheet } from './screens/ItemSheet'
 import { DocumentSheet } from './screens/DocumentSheet'
 import { CarSheet } from './screens/CarSheet'
 import { ScheduleSheet } from './screens/ScheduleSheet'
+import { CodeSheet } from './screens/CodeSheet'
 import { CarFix, ExtraCar, Intro, KmSurvey, Ready, Tour, isOnboarded, markOnboarded } from './screens/Onboarding'
 import { setExitHint, startBackHandling, useBackLayer } from './lib/back'
 import { ask, askText } from './components/Dialog'
@@ -46,6 +47,7 @@ export type SheetState =
   | { t: 'car'; car?: Car }
   | { t: 'fuel'; record?: Fuel }
   | { t: 'schedule' }
+  | { t: 'code'; car: Car }
 export type OpenSheet = (s: SheetState) => void
 type Tab = 'home' | 'services' | 'fuel' | 'docs' | 'price'
 
@@ -440,6 +442,7 @@ function Main({ email, accountName, guest = false }: { email: string | null; acc
       {sheet?.t === 'fuel' && <FuelSheet record={sheet.record} onClose={close} />}
       {sheet?.t === 'car' && <CarSheet car={sheet.car} onClose={close} />}
       {sheet?.t === 'schedule' && <ScheduleSheet onClose={close} />}
+      {sheet?.t === 'code' && <CodeSheet car={sheet.car} onClose={close} />}
       {drawer === 'cars' && <CarsDrawer open={setSheet} onClose={() => setDrawer(null)} />}
       {drawer === 'settings' && <SettingsDrawer email={email} guest={guest} name={localName} onName={saveName} onTour={startTour} onSummary={() => { setDrawer(null); setSummary('open') }} onClose={() => setDrawer(null)} />}
       {summary && <MonthSummarySheet onClose={() => setSummary(null)} />}

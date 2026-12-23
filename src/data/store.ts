@@ -1,4 +1,5 @@
 import type { Data, Table, Tables } from '../types'
+import type { Change, VaultRecord } from '../lib/vault'
 
 export interface FamilyMember {
   uid: string
@@ -23,10 +24,18 @@ export interface FamilyApi {
   retitle(title: string): Promise<void> // any member can rename the family
 }
 
+/** The car codes' sealed record: this person's own, never the family's. The store cannot read what is in it. */
+export interface VaultStore {
+  load(): Promise<VaultRecord | null>
+  /** Applies a change to the record as it is now, in one step (null deletes it), and gives the result. */
+  change(f: Change): Promise<VaultRecord | null>
+}
+
 export interface Store {
   mode: 'local' | 'cloud'
   userId?: string
   family?: FamilyApi
+  vault: VaultStore
   /** False for a row of another family member (it is not deleted by "reset my data"). */
   owns?(table: Table, id: string): boolean
   loadAll(): Promise<Data>
