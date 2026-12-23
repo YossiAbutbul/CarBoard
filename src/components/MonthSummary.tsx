@@ -3,16 +3,13 @@ import { createPortal } from 'react-dom'
 import { useApp } from '../data/AppData'
 import { useBackLayer } from '../lib/back'
 import { monthSummary, prevMonth } from '../domain/summary'
+import { thisMonth } from '../lib/summaryDue'
 import { fmtMoney, fmtNum, fmtShortDate, fmtDays } from '../lib/i18n'
 import { Icon } from './Icon'
 import { Plate } from './Chrome'
 
 const MONTH_NAMES = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר']
 const monthName = (m: string) => `${MONTH_NAMES[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`
-const thisMonth = () => {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-}
 
 /**
  * A car's month at a glance: what it cost, how far it went, against the month before, and what is
@@ -169,23 +166,4 @@ export function MonthSummarySheet({ onClose, start }: { onClose(): void; start?:
     </div>,
     document.body,
   )
-}
-const SEEN_KEY = 'car-records:summary-seen'
-
-/** Once a month (the first time the app opens in a new month): the month that ended, if anything happened in it. */
-export function summaryDue(data: ReturnType<typeof useApp>['data']): string | null {
-  const month = prevMonth(thisMonth())
-  try {
-    if (localStorage.getItem(SEEN_KEY) === month) return null
-  } catch {
-    return null // storage blocked: never nag
-  }
-  return data.cars.some(c => !monthSummary(data, c.id, month).empty) ? month : null
-}
-export function markSummarySeen(month: string) {
-  try {
-    localStorage.setItem(SEEN_KEY, month)
-  } catch {
-    // storage blocked
-  }
 }

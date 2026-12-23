@@ -1,5 +1,5 @@
 import type { Data, Table, Tables } from '../types'
-import type { Change, VaultRecord } from '../lib/vault'
+import type { Change, SharedCodes, VaultRecord } from '../lib/vault'
 
 export interface FamilyMember {
   uid: string
@@ -24,11 +24,28 @@ export interface FamilyApi {
   retitle(title: string): Promise<void> // any member can rename the family
 }
 
-/** The car codes' sealed record: this person's own, never the family's. The store cannot read what is in it. */
+/** The car codes' sealed record: this person's own. The store cannot read what is in it. */
 export interface VaultStore {
   load(): Promise<VaultRecord | null>
   /** Applies a change to the record as it is now, in one step (null deletes it), and gives the result. */
   change(f: Change): Promise<VaultRecord | null>
+}
+
+/** Car codes between family members, sealed to each one (cloud only). The store cannot read them. */
+export interface ShareApi {
+  /** A member's public key; null until they have a vault. */
+  keyOf(uid: string): Promise<string | null>
+  /** Puts my public key out for the family. */
+  publish(pub: string): Promise<void>
+  /** What a member sealed to me. */
+  from(owner: string): Promise<SharedCodes | null>
+  /** What I sealed to others, by member. */
+  mine(): Promise<Record<string, SharedCodes>>
+  put(member: string, s: SharedCodes | null): Promise<void>
+  /** Takes a car's code out of everything I sealed to others. */
+  drop(carId: string): Promise<void>
+  /** My vault is gone: so are my key and everything I sealed to others. */
+  clear(): Promise<void>
 }
 
 export interface Store {
@@ -36,6 +53,7 @@ export interface Store {
   userId?: string
   family?: FamilyApi
   vault: VaultStore
+  share?: ShareApi
   /** False for a row of another family member (it is not deleted by "reset my data"). */
   owns?(table: Table, id: string): boolean
   loadAll(): Promise<Data>

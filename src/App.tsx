@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { addDays, todayIso } from './lib/dates'
 import { userMessage } from './lib/errors'
 import { ErrorBanner, ErrorPage } from './components/ErrorPage'
@@ -6,8 +6,8 @@ import { onAuthStateChanged, type User } from 'firebase/auth'
 import type { Car, CarDocument, Fuel, Item, ItemKind, ServiceRecord } from './types'
 import { AppDataProvider, useApp } from './data/AppData'
 import { localStore } from './data/localStore'
-import { firebaseStore } from './data/firebaseStore'
-import { auth, cloudEnabled, finishRedirect, returningFromRedirect, signInWithGoogle } from './data/firebase'
+import type { Store } from './data/store'
+import { auth, cloud, cloudEnabled, finishRedirect, rememberSignedIn, returningFromRedirect, signInWithGoogle } from './data/firebase'
 import { Icon, type IconName } from './components/Icon'
 import { Splash, sinceStart } from './components/Chrome'
 import { GoogleMark } from './components/GoogleMark'
@@ -15,26 +15,34 @@ import { Scene } from './components/Scene'
 import { Brand } from './components/Brand'
 import { isGuest, moveGuestData, setGuest } from './data/guest'
 import { HomeScreen } from './screens/HomeScreen'
-import { ServicesScreen } from './screens/ServicesScreen'
-import { PriceScreen } from './screens/PriceScreen'
-import { DocumentsScreen } from './screens/DocumentsScreen'
-import { FuelScreen } from './screens/FuelScreen'
-import { MonthSummarySheet, markSummarySeen, summaryDue } from './components/MonthSummary'
-import { FuelSheet } from './screens/FuelSheet'
-import { CarsDrawer, CarsPane, SettingsDrawer } from './screens/Drawers'
+import { markSummarySeen, summaryDue } from './lib/summaryDue'
+import { later } from './lib/later'
 import { useWide } from './lib/wide'
 import { IconDial } from './components/Scene'
 import { getLocalName, loadCloudName, saveCloudName, storeLocalName } from './lib/profile'
-import { OdometerSheet } from './screens/OdometerSheet'
-import { ServiceSheet } from './screens/ServiceSheet'
-import { ItemSheet } from './screens/ItemSheet'
-import { DocumentSheet } from './screens/DocumentSheet'
-import { CarSheet } from './screens/CarSheet'
-import { ScheduleSheet } from './screens/ScheduleSheet'
-import { CodeSheet } from './screens/CodeSheet'
-import { CarFix, ExtraCar, Intro, KmSurvey, Ready, Tour, isOnboarded, markOnboarded } from './screens/Onboarding'
+import { CarFix, ExtraCar, Intro, KmSurvey, Ready, Tour } from './screens/Onboarding'
+import { isOnboarded, markOnboarded } from './lib/onboarded'
 import { setExitHint, startBackHandling, useBackLayer } from './lib/back'
 import { ask, askText } from './components/Dialog'
+
+// Everything but the home screen loads after it (see preload in Main)
+const ServicesScreen = later(() => import('./screens/ServicesScreen').then(m => m.ServicesScreen))
+const PriceScreen = later(() => import('./screens/PriceScreen').then(m => m.PriceScreen))
+const DocumentsScreen = later(() => import('./screens/DocumentsScreen').then(m => m.DocumentsScreen))
+const FuelScreen = later(() => import('./screens/FuelScreen').then(m => m.FuelScreen))
+const FuelSheet = later(() => import('./screens/FuelSheet').then(m => m.FuelSheet))
+const OdometerSheet = later(() => import('./screens/OdometerSheet').then(m => m.OdometerSheet))
+const ServiceSheet = later(() => import('./screens/ServiceSheet').then(m => m.ServiceSheet))
+const ItemSheet = later(() => import('./screens/ItemSheet').then(m => m.ItemSheet))
+const DocumentSheet = later(() => import('./screens/DocumentSheet').then(m => m.DocumentSheet))
+const CarSheet = later(() => import('./screens/CarSheet').then(m => m.CarSheet))
+const ScheduleSheet = later(() => import('./screens/ScheduleSheet').then(m => m.ScheduleSheet))
+const CodeSheet = later(() => import('./screens/CodeSheet').then(m => m.CodeSheet))
+const CarsDrawer = later(() => import('./screens/Drawers').then(m => m.CarsDrawer))
+const CarsPane = later(() => import('./screens/Drawers').then(m => m.CarsPane))
+const SettingsDrawer = later(() => import('./screens/Drawers').then(m => m.SettingsDrawer))
+const MonthSummarySheet = later(() => import('./components/MonthSummary').then(m => m.MonthSummarySheet))
+const LATER = [ServicesScreen, PriceScreen, DocumentsScreen, FuelScreen, FuelSheet, OdometerSheet, ServiceSheet, ItemSheet, DocumentSheet, CarSheet, ScheduleSheet, CodeSheet, CarsDrawer, CarsPane, SettingsDrawer, MonthSummarySheet]
 
 // first-run screens shown after the first car exists (no tab bar, no PC layout on them)
 const FIRST_RUN: string[] = ['name', 'car', 'km', 'ready', 'more', 'edit']
@@ -51,11 +59,22 @@ export type SheetState =
 export type OpenSheet = (s: SheetState) => void
 type Tab = 'home' | 'services' | 'fuel' | 'docs' | 'price'
 
+let opening: { userId: string; store: Promise<Store> } | null = null
+/** The account's store. A guest who signs in takes their cars along, before anything is shown. */
+function openAccount(userId: string) {
+  if (opening?.userId === userId) return opening.store
+  const store = cloud().then(async ({ firebaseStore }) => {
+    const s = firebaseStore(userId)
+    if (isGuest()) await moveGuestData(s).catch(e => console.error('moving guest data failed', e))
+    return s
+  })
+  return (opening = { userId, store }).store
+}
+
 export default function App() {
   const [user, setUser] = useState<User | null>(null)
   const [authReady, setAuthReady] = useState(!cloudEnabled)
   const [guest, setGuestState] = useState(isGuest)
-  const [moving, setMoving] = useState(false)
   // back from Google's page (redirect sign-in): the loading screen until the result is in
   const [redirecting, setRedirecting] = useState(returningFromRedirect)
   useEffect(() => {
@@ -66,26 +85,35 @@ export default function App() {
     if (!auth) return
     return onAuthStateChanged(auth, u => {
       setUser(u)
+      rememberSignedIn(Boolean(u))
+      if (!u) opening = null // signed out: signing in again starts over (there may be guest cars to take along)
       setAuthReady(true)
     })
   }, [])
 
   const userId = user?.uid ?? null
-  const store = useMemo(() => (cloudEnabled ? (userId ? firebaseStore(userId) : null) : localStore), [userId])
-
-  // A guest who signs in takes their cars along to the account.
+  const [account, setAccount] = useState<Store | null>(null)
+  const [failed, setFailed] = useState<unknown>(null)
   useEffect(() => {
-    if (!userId || !isGuest()) return
-    setMoving(true)
-    moveGuestData(firebaseStore(userId))
-      .catch(e => console.error('moving guest data failed', e))
-      .finally(() => {
+    if (!userId) return
+    let live = true
+    openAccount(userId).then(
+      s => {
+        if (!live) return
         setGuestState(false)
-        setMoving(false)
-      })
+        setAccount(s)
+      },
+      e => live && setFailed(e),
+    )
+    return () => {
+      live = false
+    }
   }, [userId])
+  const store = !cloudEnabled ? localStore : account && account.userId === userId ? account : null
 
-  if (!authReady || moving || (redirecting && !user)) return <Splash />
+  if (userId && !store && failed)
+    return <ErrorPage title="לא הצלחנו לטעון את האפליקציה" text="כדאי לבדוק את החיבור לאינטרנט ולנסות שוב." error={failed} action={{ label: 'נסו שוב', onClick: () => location.reload() }} />
+  if (!authReady || (userId && !store) || (redirecting && !user)) return <Splash />
   if (!store && guest) {
     return (
       <AppDataProvider key="guest" store={localStore}>
@@ -159,6 +187,12 @@ function Main({ email, accountName, guest = false }: { email: string | null; acc
   const [sheet, setSheet] = useState<SheetState | null>(null)
   const [drawer, setDrawer] = useState<null | 'cars' | 'settings'>(null)
   const close = () => setSheet(null)
+  // The rest of the app, once the home screen's data is in: every tab and form then opens at once.
+  useEffect(() => {
+    if (loading) return
+    const t = setTimeout(() => LATER.forEach(v => v.preload().catch(() => {})), 300)
+    return () => clearTimeout(t)
+  }, [loading])
   // Let the loading animation play once, even when local data loads instantly (counted from app start).
   const [splashDone, setSplashDone] = useState(() => sinceStart() >= 1100)
   useEffect(() => {
@@ -362,58 +396,62 @@ function Main({ email, accountName, guest = false }: { email: string | null; acc
               הגדרות
             </button>
           </nav>
-          <CarsPane open={setSheet} />
+          <Suspense fallback={<aside className="cars-pane" />}>
+            <CarsPane open={setSheet} />
+          </Suspense>
         </>
       )}
       {error && <ErrorBanner text={error} />}
       <div className="page" key={car && FIRST_RUN.includes(guide) ? guide : car ? tab : 'empty'}>
-        {car && (guide === 'more' || guide === 'edit') ? (
-          <ExtraCar key={guide} car={guide === 'edit' ? car : undefined} onDone={() => setGuide('ready')} />
-        ) : car && guide === 'name' ? (
-          <Intro name={userName ?? ''} onName={saveName} onAdding={() => {}} startAt={1} afterName={() => setGuide('car')} />
-        ) : car && guide === 'car' ? (
-          <CarFix car={car} name={userName ?? ''} onDone={() => setGuide('km')} onBack={() => setGuide('name')} />
-        ) : car && guide === 'km' ? (
-          <KmSurvey
-            car={car}
-            onPick={yearly => void actions.updateCar(car.id, { yearly_km: yearly }).catch(() => {})} // offline: the guess keeps the average
-            onNext={() => setGuide('ready')}
-            onBack={() => setGuide('car')} // the car is saved already: back means fixing its details
-          />
-        ) : car && guide === 'ready' ? (
-          <Ready
-            name={userName ?? ''}
-            car={car}
-            onStart={() => {
-              setTab('home')
-              setGuide('tour')
-            }}
-            onSkip={endTour}
-            onBack={() => setGuide('km')}
-            onAddAnother={() => setGuide('more')}
-            onEdit={() => setGuide('edit')}
-          />
-        ) : !car ? (
-          // no car: the first-run screens; someone who has been through them starts at the car step
-          <Intro
-            name={userName ?? ''}
-            onName={saveName}
-            startAt={guide === 'intro' ? 0 : 2}
-            onAdding={() => {
-              addingFromIntro.current = true
-            }}
-          />
-        ) : tab === 'home' ? (
-          <HomeScreen open={setSheet} openCars={openCars} openSettings={openSettings} userName={userName} />
-        ) : tab === 'services' ? (
-          <ServicesScreen open={setSheet} openCars={openCars} openSettings={openSettings} />
-        ) : tab === 'fuel' ? (
-          <FuelScreen open={setSheet} openCars={openCars} openSettings={openSettings} />
-        ) : tab === 'docs' ? (
-          <DocumentsScreen open={setSheet} openCars={openCars} openSettings={openSettings} />
-        ) : (
-          <PriceScreen openCars={openCars} openSettings={openSettings} />
-        )}
+        <Suspense>
+          {car && (guide === 'more' || guide === 'edit') ? (
+            <ExtraCar key={guide} car={guide === 'edit' ? car : undefined} onDone={() => setGuide('ready')} />
+          ) : car && guide === 'name' ? (
+            <Intro name={userName ?? ''} onName={saveName} onAdding={() => {}} startAt={1} afterName={() => setGuide('car')} />
+          ) : car && guide === 'car' ? (
+            <CarFix car={car} name={userName ?? ''} onDone={() => setGuide('km')} onBack={() => setGuide('name')} />
+          ) : car && guide === 'km' ? (
+            <KmSurvey
+              car={car}
+              onPick={yearly => void actions.updateCar(car.id, { yearly_km: yearly }).catch(() => {})} // offline: the guess keeps the average
+              onNext={() => setGuide('ready')}
+              onBack={() => setGuide('car')} // the car is saved already: back means fixing its details
+            />
+          ) : car && guide === 'ready' ? (
+            <Ready
+              name={userName ?? ''}
+              car={car}
+              onStart={() => {
+                setTab('home')
+                setGuide('tour')
+              }}
+              onSkip={endTour}
+              onBack={() => setGuide('km')}
+              onAddAnother={() => setGuide('more')}
+              onEdit={() => setGuide('edit')}
+            />
+          ) : !car ? (
+            // no car: the first-run screens; someone who has been through them starts at the car step
+            <Intro
+              name={userName ?? ''}
+              onName={saveName}
+              startAt={guide === 'intro' ? 0 : 2}
+              onAdding={() => {
+                addingFromIntro.current = true
+              }}
+            />
+          ) : tab === 'home' ? (
+            <HomeScreen open={setSheet} openCars={openCars} openSettings={openSettings} userName={userName} />
+          ) : tab === 'services' ? (
+            <ServicesScreen open={setSheet} openCars={openCars} openSettings={openSettings} />
+          ) : tab === 'fuel' ? (
+            <FuelScreen open={setSheet} openCars={openCars} openSettings={openSettings} />
+          ) : tab === 'docs' ? (
+            <DocumentsScreen open={setSheet} openCars={openCars} openSettings={openSettings} />
+          ) : (
+            <PriceScreen openCars={openCars} openSettings={openSettings} />
+          )}
+        </Suspense>
       </div>
 
       {/* adding is a pill next to each list's title (no floating button over the content) */}
@@ -433,19 +471,21 @@ function Main({ email, accountName, guest = false }: { email: string | null; acc
         </nav>
       )}
 
-      {sheet?.t === 'odo' && <OdometerSheet onClose={close} />}
-      {sheet?.t === 'service' && <ServiceSheet onClose={close} kind={sheet.kind} record={sheet.record} />}
-      {sheet?.t === 'item' && (
-        <ItemSheet item={sheet.item} onClose={close} onDone={it => setSheet({ t: 'service', kind: it.kind })} />
-      )}
-      {sheet?.t === 'doc' && <DocumentSheet doc={sheet.doc} onClose={close} />}
-      {sheet?.t === 'fuel' && <FuelSheet record={sheet.record} onClose={close} />}
-      {sheet?.t === 'car' && <CarSheet car={sheet.car} onClose={close} />}
-      {sheet?.t === 'schedule' && <ScheduleSheet onClose={close} />}
-      {sheet?.t === 'code' && <CodeSheet car={sheet.car} onClose={close} />}
-      {drawer === 'cars' && <CarsDrawer open={setSheet} onClose={() => setDrawer(null)} />}
-      {drawer === 'settings' && <SettingsDrawer email={email} guest={guest} name={localName} onName={saveName} onTour={startTour} onSummary={() => { setDrawer(null); setSummary('open') }} onClose={() => setDrawer(null)} />}
-      {summary && <MonthSummarySheet onClose={() => setSummary(null)} />}
+      <Suspense>
+        {sheet?.t === 'odo' && <OdometerSheet onClose={close} />}
+        {sheet?.t === 'service' && <ServiceSheet onClose={close} kind={sheet.kind} record={sheet.record} />}
+        {sheet?.t === 'item' && (
+          <ItemSheet item={sheet.item} onClose={close} onDone={it => setSheet({ t: 'service', kind: it.kind })} />
+        )}
+        {sheet?.t === 'doc' && <DocumentSheet doc={sheet.doc} onClose={close} />}
+        {sheet?.t === 'fuel' && <FuelSheet record={sheet.record} onClose={close} />}
+        {sheet?.t === 'car' && <CarSheet car={sheet.car} onClose={close} />}
+        {sheet?.t === 'schedule' && <ScheduleSheet onClose={close} />}
+        {sheet?.t === 'code' && <CodeSheet car={sheet.car} onClose={close} />}
+        {drawer === 'cars' && <CarsDrawer open={setSheet} onClose={() => setDrawer(null)} />}
+        {drawer === 'settings' && <SettingsDrawer email={email} guest={guest} name={localName} onName={saveName} onTour={startTour} onSummary={() => { setDrawer(null); setSummary('open') }} onClose={() => setDrawer(null)} />}
+        {summary && <MonthSummarySheet onClose={() => setSummary(null)} />}
+      </Suspense>
       {exitHint && <div className="exit-hint">לחצו שוב על חזור כדי לצאת</div>}
       {guide === 'tour' && car && tab === 'home' && !sheet && <Tour name={userName ?? ''} onDone={endTour} />}
     </div>
@@ -457,6 +497,7 @@ function Login({ onGuest }: { onGuest(): void }) {
   const [err, setErr] = useState<string | null>(null)
   // signed in: the loading screen from here until the account's data is in (no flash of this screen)
   const [signedIn, setSignedIn] = useState(false)
+  useEffect(() => void cloud().catch(() => {}), []) // needed right after signing in: loads meanwhile
   if (signedIn) return <Splash />
   return (
     <div className="shell">

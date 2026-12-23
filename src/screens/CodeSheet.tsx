@@ -5,6 +5,7 @@ import { Icon, type IconName } from '../components/Icon'
 import { ConfirmButton } from '../components/ConfirmButton'
 import { useApp } from '../data/AppData'
 import { localStore } from '../data/localStore'
+import { shareWithFamily, withShareKey } from '../data/share'
 import { userMessage } from '../lib/errors'
 import { keepKeyboard } from '../lib/keyboard'
 import { askPasskeySecret, makePasskey, passkeySupported, passkeysHere } from '../lib/passkey'
@@ -16,9 +17,11 @@ import {
   dropCode,
   openWithPasskey,
   openWithPassword,
+  pairLabel,
   passwordError,
   putNew,
   readCode,
+  readShared,
   sealCode,
   type OpenVault,
   type VaultRecord,
@@ -26,11 +29,15 @@ import {
 
 const SHOWN_FOR = 30 // seconds
 
-type Step = 'loading' | 'failed' | 'new' | 'newpass' | 'locked' | 'edit' | 'shown' | 'manage' | 'password'
+type Step = 'loading' | 'failed' | 'new' | 'newpass' | 'locked' | 'edit' | 'shown' | 'manage' | 'password' | 'waiting'
 
-/** The car's code (the immobiliser's): sealed on the device, opened by fingerprint, face or the vault password. */
+/** The car's code (the immobiliser's): sealed on the device, opened by fingerprint, face or the
+ * vault password. Whoever added the car sets it; everyone in their family opens it with their own password. */
 export function CodeSheet({ car, onClose }: { car: Car; onClose(): void }) {
-  const { store } = useApp()
+  const { store, family } = useApp()
+  const mine = store.owns?.('cars', car.id) !== false
+  const others = family ? family.members.filter(m => m.uid !== store.userId) : []
+  const owner = others.find(m => m.uid === car.owner)?.name || 'מי שהוסיף את הרכב'
   const [step, setStep] = useState<Step>('loading')
   const [record, setRecord] = useState<VaultRecord | null>(null)
   const [open, setOpen] = useState<OpenVault | null>(null) // the key: only while the code is shown or edited
@@ -63,11 +70,11 @@ export function CodeSheet({ car, onClose }: { car: Car; onClose(): void }) {
       const [r, can] = await Promise.all([store.vault.load(), Promise.race([passkeySupported(), new Promise<boolean>(done => setTimeout(() => done(false), 1500))])])
       setCanPasskey(can)
       setRecord(r)
-      if (store.mode === 'cloud' && !r?.codes[car.id]) {
+      if (mine && store.mode === 'cloud' && !r?.codes[car.id]) {
         const left = await localStore.vault.load().catch(() => null)
         if (left?.codes[car.id]) setGuest(left)
       }
-      setStep(r ? 'locked' : 'new')
+      setStep(r ? 'locked' : mine ? 'new' : 'newpass')
     } catch (e) {
       setErr(userMessage(e))
       setStep('failed')
@@ -90,7 +97,7 @@ export function CodeSheet({ car, onClose }: { car: Car; onClose(): void }) {
     return () => clearInterval(t)
   }, [step])
   useEffect(() => {
-    if (step !== 'shown' && step !== 'manage') return
+    if (step !== 'shown' && step !== 'manage' && step !== 'waiting') return
     const onHide = () => document.visibilityState === 'hidden' && lock()
     document.addEventListener('visibilitychange', onHide)
     return () => document.removeEventListener('visibilitychange', onHide)
@@ -121,14 +128,23 @@ export function CodeSheet({ car, onClose }: { car: Car; onClose(): void }) {
   }
 
   /** The vault is open: show this car's code, or ask for it when there is none yet. */
-  async function enter(v: OpenVault, withPassword: boolean) {
-    const c = await readCode(v, car.id)
+  async function enter(opened: OpenVault, withPassword: boolean) {
+    let v = opened
+    let c: string | null
+    if (mine) c = await readCode(v, car.id)
+    else {
+      v = await withShareKey(store, v)
+      c = await readShared(v, await store.share!.from(car.owner!), car.id, pairLabel(car.owner!, store.userId!))
+    }
+    // an open vault is also when the family's copies of my codes are brought up to date
+    // (with nobody left in it, only to take back what they had)
+    if (store.share) void (others.length ? withShareKey(store, v) : Promise.resolve(v)).then(w => shareWithFamily(store, w, others.map(m => m.uid))).catch(() => {}) // offline: next time
     setOpen(v)
     setRecord(v.record)
     setByPassword(withPassword)
     setPass('')
     setAgain('')
-    if (c === null) setStep('edit')
+    if (c === null) setStep(mine ? 'edit' : 'waiting')
     else {
       setCode('')
       setShown(c)
@@ -158,6 +174,11 @@ export function CodeSheet({ car, onClose }: { car: Car; onClose(): void }) {
     goTo('newpass')
   }
   const create = async () => {
+    if (!mine) {
+      const v = await createVault(newPassword())
+      await store.vault.change(putNew(v.record))
+      return enter(v, true)
+    }
     const c = cleanCode()
     const v = await createVault(newPassword())
     const full = (await sealCode(v, car.id, c))(v.record)!
@@ -194,16 +215,18 @@ export function CodeSheet({ car, onClose }: { car: Car; onClose(): void }) {
   }
   const removeCode = async () => {
     setRecord(await store.vault.change(dropCode(car.id)))
+    await store.share?.drop(car.id).catch(() => {}) // failed: the next opening takes it out
     onClose()
   }
   const reset = async () => {
     await store.vault.change(() => null)
+    await store.share?.clear().catch(() => {})
     setOpen(null)
     setRecord(null)
     setPass('')
     setCode('')
     setTyping(false)
-    setStep('new')
+    setStep(mine ? 'new' : 'newpass')
   }
   const fromGuest = async () => {
     const key = await openWithPassword(guest!, pass)
@@ -218,7 +241,9 @@ export function CodeSheet({ car, onClose }: { car: Car; onClose(): void }) {
         id="car-code"
         autoFocus
         aria-label="קוד הרכב"
-        placeholder="••••"
+        aria-describedby="car-code-hint"
+        dir="ltr"
+        placeholder="12345*"
         className="in code-in"
         inputMode="tel"
         autoComplete="off"
@@ -229,6 +254,10 @@ export function CodeSheet({ car, onClose }: { car: Car; onClose(): void }) {
         value={code}
         onChange={e => setCode(e.target.value)}
       />
+      {/* only what is usual: any code can be saved */}
+      <div className="hint code-hint" id="car-code-hint">
+        בדרך כלל 5 ספרות וכוכבית בסוף
+      </div>
     </>
   )
   const passField = (label: string, value: string, set: (s: string) => void, auto: 'new-password' | 'current-password', focus = false) => (
@@ -257,7 +286,7 @@ export function CodeSheet({ car, onClose }: { car: Car; onClose(): void }) {
     </div>
   )
   const hasPasskey = canPasskey && record !== null && passkeysHere(record).length > 0
-  const hasCode = Boolean(record?.codes[car.id])
+  const hasCode = !mine || Boolean(record?.codes[car.id]) // the family's: known only once opened
   // steps with a form show what is wrong right above their button
   const typed = step === 'new' || step === 'newpass' || step === 'edit' || step === 'password' || (step === 'locked' && (typing || !hasPasskey))
   /** The top of a step, centred: an icon, what this is, and a line under it. */
@@ -296,12 +325,16 @@ export function CodeSheet({ car, onClose }: { car: Car; onClose(): void }) {
 
         {step === 'newpass' && (
           <form onSubmit={submit(create)}>
-            {head('lock', 'סיסמה לכספת', 'רק איתה אפשר לפתוח את הקוד. אי אפשר לשחזר אותה, אז כדאי לשמור אותה במקום בטוח.')}
+            {mine
+              ? head('lock', 'סיסמה לכספת', 'רק איתה אפשר לפתוח את הקוד. אי אפשר לשחזר אותה, אז כדאי לשמור אותה במקום בטוח.')
+              : head('lock', 'בחירת סיסמה משלך', 'איתה פותחים כאן את הקודים של רכבי המשפחה. אי אפשר לשחזר אותה, אז כדאי לשמור אותה במקום בטוח.')}
             {newPasswordFields}
-            {go('הצפנה ושמירה')}
-            <button type="button" className="test-link" onClick={() => goTo('new')}>
-              חזרה לקוד
-            </button>
+            {go(mine ? 'הצפנה ושמירה' : 'שמירת הסיסמה')}
+            {mine && (
+              <button type="button" className="test-link" onClick={() => goTo('new')}>
+                חזרה לקוד
+              </button>
+            )}
           </form>
         )}
 
@@ -326,7 +359,7 @@ export function CodeSheet({ car, onClose }: { car: Car; onClose(): void }) {
                 <ConfirmButton
                   className="test-link"
                   question="לאפס את הכספת?"
-                  detail="הקודים של כל הרכבים שלך יימחקו, ואי אפשר לשחזר אותם. אחר כך אפשר להקליד אותם מחדש עם סיסמה חדשה."
+                  detail={`הקודים של הרכבים שהוספת יימחקו, ואי אפשר לשחזר אותם. אחר כך אפשר להקליד אותם מחדש עם סיסמה חדשה.${others.length ? ' קודים של רכבים שבני המשפחה הוסיפו לא יימחקו: הם יחזרו אחרי שיפתחו אותם שוב אצלם.' : ''}`}
                   confirmLabel="מחיקת הקודים"
                   onConfirm={() => run(reset)}
                 >
@@ -334,6 +367,15 @@ export function CodeSheet({ car, onClose }: { car: Car; onClose(): void }) {
                 </ConfirmButton>
               </>
             )}
+          </>
+        )}
+
+        {step === 'waiting' && (
+          <>
+            {head('lock', 'הקוד עוד לא הגיע אליך', `הוא יגיע אחרי שייפתח פעם אחת באפליקציה אצל ${owner}, או יתווסף שם אם עוד אין קוד. אחר כך הוא ייפתח כאן עם הסיסמה שלך.`)}
+            <button className="btn pri" disabled={busy} onClick={() => void run(() => enter(open!, byPassword))}>
+              {busy ? <span className="spin" /> : 'בדיקה שוב'}
+            </button>
           </>
         )}
 
@@ -364,6 +406,7 @@ export function CodeSheet({ car, onClose }: { car: Car; onClose(): void }) {
               </b>
               <small>יוסתר בעוד {left} שנ׳</small>
             </div>
+            {mine && others.length > 0 && <div className="hint code-msg">גם בני המשפחה יכולים לפתוח אותו, כל אחד עם הסיסמה שלו.</div>}
             {canPasskey && byPassword && (
               <button className="btn" disabled={busy} onClick={() => void run(enrol)}>
                 <Icon name="finger" /> בפעם הבאה בטביעת אצבע או פנים
@@ -381,15 +424,19 @@ export function CodeSheet({ car, onClose }: { car: Car; onClose(): void }) {
         {step === 'manage' && (
           <>
             <div className="code-menu">
-              <button onClick={() => goTo('edit')}>
-                <Icon name="edit" /> החלפת הקוד
-              </button>
+              {mine && (
+                <button onClick={() => goTo('edit')}>
+                  <Icon name="edit" /> החלפת הקוד
+                </button>
+              )}
               <button onClick={() => goTo('password')}>
                 <Icon name="lock" /> החלפת הסיסמה
               </button>
-              <ConfirmButton className="danger" question="למחוק את הקוד?" detail={`הקוד של ${car.name} יימחק. אי אפשר לשחזר אותו.`} onConfirm={() => run(removeCode)}>
-                <Icon name="trash" /> מחיקת הקוד
-              </ConfirmButton>
+              {mine && (
+                <ConfirmButton className="danger" question="למחוק את הקוד?" detail={`הקוד של ${car.name} יימחק. אי אפשר לשחזר אותו.`} onConfirm={() => run(removeCode)}>
+                  <Icon name="trash" /> מחיקת הקוד
+                </ConfirmButton>
+              )}
             </div>
             <button className="test-link" onClick={() => void run(() => enter(open!, byPassword))}>
               חזרה לקוד

@@ -1,6 +1,5 @@
-import { deleteDoc, doc, getDoc, setDoc } from 'firebase/firestore'
 import { DEFAULT_PREFS, type NotifyPrefs } from '../domain/notify'
-import { auth, db } from '../data/firebase'
+import { auth, cloud } from '../data/firebase'
 
 /*
  * Push reminders on this phone: standard web push. The phone's subscription is saved in
@@ -57,7 +56,7 @@ export async function resavePush() {
 
 export async function enablePush(): Promise<PushState> {
   const uid = auth?.currentUser?.uid
-  if (!uid || !db || !VAPID) return 'unsupported'
+  if (!uid || !VAPID) return 'unsupported'
   if ((await Notification.requestPermission()) !== 'granted') return 'blocked'
   const reg = await navigator.serviceWorker.ready
   const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(VAPID) }))
@@ -67,8 +66,9 @@ export async function enablePush(): Promise<PushState> {
 
 async function saveSub(sub: PushSubscription) {
   const uid = auth?.currentUser?.uid
-  if (!uid || !db) return
+  if (!uid) return
   const j = sub.toJSON() as { endpoint: string; keys: { p256dh: string; auth: string } }
+  const { db, doc, setDoc } = await cloud()
   await setDoc(doc(db, 'users', uid, 'push', await subId(j.endpoint)), {
     endpoint: j.endpoint,
     keys: { p256dh: j.keys.p256dh, auth: j.keys.auth },
@@ -87,7 +87,10 @@ export async function disablePush(): Promise<PushState> {
   const sub = await reg.pushManager.getSubscription()
   const uid = auth?.currentUser?.uid
   if (sub) {
-    if (uid && db) await deleteDoc(doc(db, 'users', uid, 'push', await subId(sub.endpoint))).catch(() => {})
+    if (uid) {
+      const { db, deleteDoc, doc } = await cloud()
+      await deleteDoc(doc(db, 'users', uid, 'push', await subId(sub.endpoint))).catch(() => {})
+    }
     await sub.unsubscribe()
   }
   try {
@@ -101,13 +104,16 @@ export async function disablePush(): Promise<PushState> {
 /** When to remind (saved to the account, read by the daily job). */
 export async function loadPrefs(): Promise<NotifyPrefs> {
   const uid = auth?.currentUser?.uid
-  if (!uid || !db) return DEFAULT_PREFS
+  if (!uid) return DEFAULT_PREFS
+  const { db, doc, getDoc } = await cloud()
   const snap = await getDoc(doc(db, 'users', uid, 'meta', 'prefs')).catch(() => null)
   return (snap?.data() as NotifyPrefs | undefined) ?? DEFAULT_PREFS
 }
 export async function savePrefs(p: NotifyPrefs) {
   const uid = auth?.currentUser?.uid
-  if (uid && db) await setDoc(doc(db, 'users', uid, 'meta', 'prefs'), { days: [...p.days].sort((a, b) => b - a), late: p.late, family: Boolean(p.family) })
+  if (!uid) return
+  const { db, doc, setDoc } = await cloud()
+  await setDoc(doc(db, 'users', uid, 'meta', 'prefs'), { days: [...p.days].sort((a, b) => b - a), late: p.late, family: Boolean(p.family) })
 }
 
 /** Asks the server to send a test notice to this account's phones. */

@@ -79,6 +79,7 @@ export function makeActions(store: Store, getData: () => Data, refresh: () => Pr
         for (const r of d[t].filter(x => x.car_id === id)) await store.remove(t, r.id)
       await store.remove('cars', id)
       await store.vault.change(dropCode(id)).catch(() => {}) // offline: what stays is sealed, and no car points to it
+      await store.share?.drop(id).catch(() => {})
       await dropFiles(files)
       await refresh()
     },
@@ -86,6 +87,7 @@ export function makeActions(store: Store, getData: () => Data, refresh: () => Pr
     async resetAll() {
       const d = getData()
       await store.vault.change(() => null) // first: if it cannot be deleted now, nothing is
+      await store.share?.clear()
       // only my own rows: a family member's cars stay theirs
       for (const t of ['readings', 'items', 'services', 'documents', 'fuel', 'cars'] as const)
         for (const r of d[t]) if (store.owns?.(t, r.id) !== false) await store.remove(t, r.id)

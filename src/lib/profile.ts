@@ -1,5 +1,4 @@
-import { doc, getDoc, setDoc } from 'firebase/firestore'
-import { db } from '../data/firebase'
+import { cloud, cloudEnabled } from '../data/firebase'
 
 /*
  * The user's name, as they typed it: never the Google account's name. Kept on the device (so the
@@ -28,8 +27,9 @@ export function storeLocalName(name: string) {
 
 /** The name saved to the account, or null when there is none yet (undefined: could not tell). */
 export async function loadCloudName(uid: string): Promise<string | null | undefined> {
-  if (!db) return undefined
+  if (!cloudEnabled) return undefined
   try {
+    const { db, doc, getDoc } = await cloud()
     const snap = await getDoc(doc(db, 'users', uid, 'meta', 'profile'))
     return snap.exists() ? ((snap.data() as { name?: string }).name ?? '').trim() || null : null
   } catch {
@@ -38,6 +38,7 @@ export async function loadCloudName(uid: string): Promise<string | null | undefi
 }
 
 export async function saveCloudName(uid: string, name: string) {
-  if (!db) return
+  if (!cloudEnabled) return
+  const { db, doc, setDoc } = await cloud()
   await setDoc(doc(db, 'users', uid, 'meta', 'profile'), { name: name.trim().slice(0, 40) })
 }

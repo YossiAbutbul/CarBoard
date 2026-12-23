@@ -3,6 +3,10 @@
  * record below. One random key seals every code; that key is itself sealed once under the vault
  * password, and once more under each passkey (fingerprint or face), so either can open it.
  * Nobody can open a vault without one of them, us included.
+ *
+ * Family: each person has a vault and a password of their own. A vault also holds a pair of keys: the
+ * public one is out for the family to see, and whoever added a car seals its code to it, once for
+ * each member. Only that member's vault can open what was sealed to them.
  */
 
 export interface Sealed {
@@ -15,6 +19,14 @@ export interface VaultRecord {
   salt: string // what every passkey is asked to turn into a secret
   pass: Sealed & { salt: string; iters: number }
   bio: (Sealed & { id: string; host: string })[] // a passkey works only on the site it was made on
+  codes: Record<string, Sealed> // by car id
+  share?: { pub: string; priv: Sealed } // for codes the family seals to this person
+}
+/** One person's codes, sealed to one member of their family. */
+export interface SharedCodes {
+  to: string // the member's public key it was sealed to
+  from: string // a public key made for this record alone
+  src: string // what it was made from, so it is written again only when something changed
   codes: Record<string, Sealed> // by car id
 }
 /** A vault's record and the key that opens it. The key lives in memory only, while the sheet is open. */
@@ -106,14 +118,21 @@ export const putNew =
     return r
   }
 
-export async function sealCode({ record, key }: OpenVault, carId: string, code: string): Promise<Change> {
+async function sealText(key: CryptoKey, label: Uint8Array<ArrayBuffer>, code: string): Promise<Sealed> {
   const plain = new Uint8Array(PAD)
   const bytes = utf8(code)
   if (!bytes.length || bytes.length > PAD) throw new Error('הקוד ארוך מדי')
   plain.set(bytes)
   const iv = random(12)
-  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: codeLabel(record.kid, carId) }, key, plain)
-  const sealed = { iv: toB64(iv), data: toB64(data) }
+  return { iv: toB64(iv), data: toB64(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: label }, key, plain)) }
+}
+async function openText(key: CryptoKey, label: Uint8Array<ArrayBuffer>, s: Sealed): Promise<string> {
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64(s.iv), additionalData: label }, key, fromB64(s.data))
+  return new TextDecoder().decode(plain).replace(/\0+$/, '')
+}
+
+export async function sealCode({ record, key }: OpenVault, carId: string, code: string): Promise<Change> {
+  const sealed = await sealText(key, codeLabel(record.kid, carId), code)
   return cur => {
     const c = same(cur, record.kid)
     return { ...c, codes: { ...c.codes, [carId]: sealed } }
@@ -122,9 +141,7 @@ export async function sealCode({ record, key }: OpenVault, carId: string, code: 
 
 export async function readCode({ record, key }: OpenVault, carId: string): Promise<string | null> {
   const s = record.codes[carId]
-  if (!s) return null
-  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64(s.iv), additionalData: codeLabel(record.kid, carId) }, key, fromB64(s.data))
-  return new TextDecoder().decode(plain).replace(/\0+$/, '')
+  return s ? openText(key, codeLabel(record.kid, carId), s) : null
 }
 
 export async function addPasskey({ record, key }: OpenVault, id: string, secret: ArrayBuffer, host: string): Promise<Change> {
@@ -149,3 +166,52 @@ export const dropCode =
     void _gone
     return { ...cur, codes }
   }
+
+// ── family ──
+const EC = { name: 'ECDH', namedCurve: 'P-256' }
+const shareLabel = (kid: string) => utf8(`carboard:share:${kid}`)
+/** Who sealed it and for whom: a code moved to another pair of people does not open. */
+export const pairLabel = (from: string, to: string) => `carboard:shared:${from}:${to}`
+
+/** Gives the vault its pair of keys; one that has them already stays as it is. */
+export async function addShareKey({ record, key }: OpenVault): Promise<Change> {
+  const pair = await crypto.subtle.generateKey(EC, true, ['deriveKey'])
+  const iv = random(12)
+  const priv = { iv: toB64(iv), data: toB64(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: shareLabel(record.kid) }, key, await crypto.subtle.exportKey('pkcs8', pair.privateKey))) }
+  const share = { pub: toB64(await crypto.subtle.exportKey('raw', pair.publicKey)), priv }
+  return cur => {
+    const c = same(cur, record.kid)
+    return c.share ? c : { ...c, share }
+  }
+}
+
+async function pairKey(priv: CryptoKey, pub: string, label: string) {
+  const other = await crypto.subtle.importKey('raw', fromB64(pub), EC, false, [])
+  const base = await crypto.subtle.deriveKey({ name: 'ECDH', public: other }, priv, { name: 'HKDF' }, false, ['deriveKey'])
+  return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(), info: utf8(label) }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'])
+}
+
+/** What a member's copy is made from: these codes, for this key. Says nothing about the codes themselves. */
+export async function shareSource(r: VaultRecord, to: string) {
+  const all = Object.entries(r.codes).map(([id, s]) => `${id}:${s.iv}`).sort().join()
+  return toB64(await crypto.subtle.digest('SHA-256', utf8(`${to}|${all}`)))
+}
+
+/** Every code in the vault, sealed to one member. */
+export async function sealFor(v: OpenVault, to: string, label: string): Promise<SharedCodes> {
+  const pair = await crypto.subtle.generateKey(EC, false, ['deriveKey'])
+  const key = await pairKey(pair.privateKey, to, label)
+  const codes: SharedCodes['codes'] = {}
+  for (const id of Object.keys(v.record.codes)) codes[id] = await sealText(key, utf8(`${label}:${id}`), (await readCode(v, id))!)
+  return { to, from: toB64(await crypto.subtle.exportKey('raw', pair.publicKey)), src: await shareSource(v.record, to), codes }
+}
+
+/** A code sealed to this vault, or null: none for this car, or it was sealed to a vault since reset. */
+export async function readShared({ record, key }: OpenVault, shared: SharedCodes | null, carId: string, label: string): Promise<string | null> {
+  const s = shared?.codes[carId]
+  if (!shared || !s || !record.share || shared.to !== record.share.pub) return null
+  const { iv, data } = record.share.priv
+  const raw = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64(iv), additionalData: shareLabel(record.kid) }, key, fromB64(data))
+  const priv = await crypto.subtle.importKey('pkcs8', raw, EC, false, ['deriveKey'])
+  return openText(await pairKey(priv, shared.from, label), utf8(`${label}:${carId}`), s)
+}

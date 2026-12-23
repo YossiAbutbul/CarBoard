@@ -22,7 +22,7 @@ import { buildReminders } from '../domain/reminders'
 import type { OpenSheet } from '../App'
 import type { Family } from '../data/store'
 import { useBackLayer } from '../lib/back'
-import { resetOnboarded } from './Onboarding'
+import { resetOnboarded } from '../lib/onboarded'
 
 /**
  * Press and hold a car, then drag it to a new place (no handle). A quick tap still opens the car,

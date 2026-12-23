@@ -176,20 +176,6 @@ export function HomeScreen({
       <Upcoming reminders={reminders} open={open} />
       </div>
 
-      {/* the car's code: only for whoever added the car */}
-      {store.owns?.('cars', car.id) !== false && (
-        <button className="code-row" onClick={() => open({ t: 'code', car })}>
-          <span className="ic">
-            <Icon name="lock" />
-          </span>
-          <span className="code-row-l">
-            <b>קוד הרכב</b>
-            <small>מוצפן, ונפתח רק אצלך</small>
-          </span>
-          <Icon name="forward" />
-        </button>
-      )}
-
       <div className="sec">
         <h2>מצב הרכב</h2>
         <button className="add-btn" onClick={() => open({ t: 'item' })}>
@@ -202,6 +188,20 @@ export function HomeScreen({
           <Tile key={r.item.id} r={r} open={open} />
         ))}
       </div>
+
+      {/* the car's code: whoever added the car sets it, and their family opens it too */}
+      {(store.owns?.('cars', car.id) !== false || (store.share && car.owner)) && (
+        <button className="code-row" onClick={() => open({ t: 'code', car })}>
+          <span className="ic">
+            <Icon name="lock" />
+          </span>
+          <span className="code-row-l">
+            <b>קוד הרכב</b>
+            <small>מוצפן, ונפתח עם הסיסמה שלך</small>
+          </span>
+          <Icon name="forward" />
+        </button>
+      )}
     </div>
   )
 }

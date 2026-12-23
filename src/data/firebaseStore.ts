@@ -1,8 +1,8 @@
 import { arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocs, increment, runTransaction, setDoc, updateDoc, writeBatch } from 'firebase/firestore'
 import type { Data, Table } from '../types'
 import type { Family, FamilyApi, Store } from './store'
-import type { VaultRecord } from '../lib/vault'
-import { db } from './firebase'
+import type { SharedCodes, VaultRecord } from '../lib/vault'
+import { db as fs } from './firestore'
 import { uid } from '../lib/uid'
 import { blobToBase64, compressImage } from '../lib/image'
 import { del as cacheDel, get as cacheGet, set as cacheSet } from 'idb-keyval'
@@ -26,13 +26,15 @@ const INVITE_DAYS = 7
  * fs:<uid>/<id> (older ones, fs:<id>, are the loader's own and are rewritten when loaded).
  */
 export function firebaseStore(userId: string): Store {
-  if (!db) throw new Error('Firebase is not configured')
-  const fs = db
   const col = (root: string, t: Table | 'files') => collection(fs, 'users', root, t)
   const row = (root: string, t: Table | 'files', id: string) => doc(fs, 'users', root, t, id)
   const quotaOf = (root: string) => doc(fs, 'users', root, 'meta', 'quota') // bytes and files stored, checked by the rules
 
   const vaultDoc = doc(fs, 'users', userId, 'meta', 'vault') // the sealed car codes; the rules open it to me only
+
+  const keyDoc = (u: string) => doc(fs, 'users', u, 'meta', 'key')
+  const sharedDoc = (owner: string, member: string) => doc(fs, 'users', owner, 'shared', member)
+  const sharedByMe = () => getDocs(collection(fs, 'users', userId, 'shared'))
 
   let roots = [userId] // whose folders are loaded: me, and my family
   let family: Family | null = null
@@ -160,6 +162,26 @@ export function firebaseStore(userId: string): Store {
           else t.delete(vaultDoc)
           return next
         }),
+    },
+    share: {
+      async keyOf(u) {
+        const s = await getDoc(keyDoc(u))
+        return s.exists() ? (s.data() as { pub: string }).pub : null
+      },
+      publish: pub => setDoc(keyDoc(userId), { pub }),
+      async from(owner) {
+        const s = await getDoc(sharedDoc(owner, userId))
+        return s.exists() ? (s.data() as SharedCodes) : null
+      },
+      mine: async () => Object.fromEntries((await sharedByMe()).docs.map(d => [d.id, d.data() as SharedCodes])),
+      put: (member, s) => (s ? setDoc(sharedDoc(userId, member), s) : deleteDoc(sharedDoc(userId, member))),
+      async drop(carId) {
+        for (const d of (await sharedByMe()).docs) if ((d.data() as SharedCodes).codes[carId]) await updateDoc(d.ref, { [`codes.${carId}`]: deleteField(), src: '' })
+      },
+      async clear() {
+        await deleteDoc(keyDoc(userId))
+        for (const d of (await sharedByMe()).docs) await deleteDoc(d.ref)
+      },
     },
     owns: (_t, id) => rootOf(id) === userId,
     async loadAll() {

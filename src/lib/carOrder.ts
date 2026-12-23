@@ -1,5 +1,4 @@
-import { doc, getDoc, setDoc } from 'firebase/firestore'
-import { db } from '../data/firebase'
+import { cloud, cloudEnabled } from '../data/firebase'
 import type { Car } from '../types'
 
 /*
@@ -29,8 +28,9 @@ export function storeLocalOrder(ids: string[]) {
 
 /** The order saved to the account; undefined when there is none or it could not be read. */
 export async function loadCloudOrder(uid: string): Promise<string[] | undefined> {
-  if (!db) return undefined
+  if (!cloudEnabled) return undefined
   try {
+    const { db, doc, getDoc } = await cloud()
     const snap = await getDoc(doc(db, 'users', uid, 'meta', 'order'))
     const cars = snap.exists() ? (snap.data() as { cars?: unknown }).cars : undefined
     return Array.isArray(cars) ? cars.filter((x): x is string => typeof x === 'string') : undefined
@@ -40,7 +40,8 @@ export async function loadCloudOrder(uid: string): Promise<string[] | undefined>
 }
 
 export async function saveCloudOrder(uid: string, ids: string[]) {
-  if (!db) return
+  if (!cloudEnabled) return
+  const { db, doc, setDoc } = await cloud()
   await setDoc(doc(db, 'users', uid, 'meta', 'order'), { cars: ids.slice(0, 50) })
 }
 

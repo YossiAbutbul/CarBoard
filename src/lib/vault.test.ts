@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addPasskey, changePassword, createVault, dropCode, openWithPasskey, openWithPassword, passwordError, putNew, readCode, sealCode, type VaultRecord } from './vault'
+import { addPasskey, addShareKey, changePassword, createVault, dropCode, openWithPasskey, openWithPassword, pairLabel, passwordError, putNew, readCode, readShared, sealCode, sealFor, shareSource, type VaultRecord } from './vault'
 
 const PASS = 'סוד-ארוך-123'
 const secret = (n: number) => new Uint8Array(32).fill(n).buffer
@@ -78,5 +78,53 @@ describe('vault', () => {
     expect(passwordError('1234567890')).toBeTruthy()
     expect(passwordError('aaaaaaaaaa')).toBeTruthy()
     expect(passwordError(PASS)).toBeNull()
+  })
+})
+
+describe('codes for the family', () => {
+  const label = pairLabel('ana', 'ben')
+  async function member(password: string) {
+    const v = await createVault(password)
+    return { key: v.key, record: (await addShareKey(v))(v.record)! }
+  }
+
+  it('each member opens the code with a password of their own', async () => {
+    const ben = await member('ben-own-pass-1')
+    const shared = await sealFor(await withCode(), ben.record.share!.pub, label)
+    expect(JSON.stringify(shared)).not.toContain('4821')
+    const stored = JSON.parse(JSON.stringify(ben.record)) as VaultRecord
+    const key = await openWithPassword(stored, 'ben-own-pass-1')
+    expect(await readShared({ record: stored, key }, shared, 'car-1', label)).toBe('4821#')
+    expect(await readShared({ record: stored, key }, shared, 'car-2', label)).toBeNull()
+    await expect(openWithPassword(stored, PASS)).rejects.toThrow() // not with the owner's
+  })
+
+  it('does not open for anyone else, for another pair, or moved to another car', async () => {
+    const ben = await member('ben-own-pass-1')
+    const eli = await member('eli-own-pass-1')
+    const shared = await sealFor(await withCode(), ben.record.share!.pub, label)
+    expect(await readShared(eli, shared, 'car-1', label)).toBeNull()
+    await expect(readShared(eli, { ...shared, to: eli.record.share!.pub }, 'car-1', label)).rejects.toThrow()
+    await expect(readShared(ben, shared, 'car-1', pairLabel('dan', 'ben'))).rejects.toThrow()
+    await expect(readShared(ben, { ...shared, codes: { 'car-2': shared.codes['car-1'] } }, 'car-2', label)).rejects.toThrow()
+  })
+
+  it('is made again when a code or the member’s key changed, and only then', async () => {
+    const v = await withCode()
+    const ben = await member('ben-own-pass-1')
+    const pub = ben.record.share!.pub
+    const { src } = await sealFor(v, pub, label)
+    expect(await shareSource(v.record, pub)).toBe(src)
+    const next = (await sealCode(v, 'car-1', '9999'))(v.record)!
+    expect(await shareSource(next, pub)).not.toBe(src)
+    expect(await shareSource(v.record, (await member('ben-new-pass-2')).record.share!.pub)).not.toBe(src)
+  })
+
+  it('a vault keeps the keys it has, and a new password keeps them working', async () => {
+    const ben = await member('ben-own-pass-1')
+    expect((await addShareKey(ben))(ben.record)).toBe(ben.record)
+    const shared = await sealFor(await withCode(), ben.record.share!.pub, label)
+    const record = (await changePassword(ben, 'ben-new-pass-2'))(ben.record)!
+    expect(await readShared({ record, key: await openWithPassword(record, 'ben-new-pass-2') }, shared, 'car-1', label)).toBe('4821#')
   })
 })

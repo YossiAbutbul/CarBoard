@@ -2,7 +2,6 @@ import { initializeApp } from 'firebase/app'
 import { ReCaptchaEnterpriseProvider, initializeAppCheck } from 'firebase/app-check'
 import { delMany, keys } from 'idb-keyval'
 import { GoogleAuthProvider, getAuth, getRedirectResult, signInWithPopup, signInWithRedirect, signOut as fbSignOut } from 'firebase/auth'
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore'
 
 const env = import.meta.env
 const config = {
@@ -17,7 +16,7 @@ const config = {
 /** Without Firebase settings the app runs in local mode (data stays in this browser). */
 export const cloudEnabled = Boolean(config.apiKey && config.projectId && config.appId)
 
-const app = cloudEnabled ? initializeApp(config) : null
+export const app = cloudEnabled ? initializeApp(config) : null
 
 // App Check: Firebase answers only this app (verified by reCAPTCHA in the background), not scripts
 // using the API key. On when VITE_RECAPTCHA_ENTERPRISE_KEY is set (a reCAPTCHA key in this Google
@@ -31,10 +30,26 @@ if (app && siteKey) {
   initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(siteKey), isTokenAutoRefreshEnabled: true })
 }
 export const auth = app ? getAuth(app) : null
-// Offline cache: the app opens and works without a connection, and syncs when it is back.
-export const db = app
-  ? initializeFirestore(app, { ignoreUndefinedProperties: true, localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) })
-  : null
+
+/** Firestore and the cloud store, loaded when first needed. Only with cloudEnabled. */
+export const cloud = () => import('./firestore')
+
+// Whether someone was signed in here last time: Firebase takes a moment to tell, and Firestore is
+// needed right after, so its code starts loading meanwhile.
+const SIGNED_IN = 'car-records:signed-in'
+export function rememberSignedIn(on: boolean) {
+  try {
+    if (on) localStorage.setItem(SIGNED_IN, '1')
+    else localStorage.removeItem(SIGNED_IN)
+  } catch {
+    // storage blocked: it loads a moment later
+  }
+}
+try {
+  if (cloudEnabled && localStorage.getItem(SIGNED_IN) === '1') cloud().catch(() => {})
+} catch {
+  // storage blocked
+}
 
 const REDIRECTING = 'car-records:signing-in'
 

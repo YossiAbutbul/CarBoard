@@ -5,6 +5,7 @@ import App from './App'
 import { UpdateBanner } from './components/UpdateBanner'
 import { DialogHost } from './components/Dialog'
 import { InstallPrompt } from './components/InstallPrompt'
+import { reloadOnMissingFile } from './lib/later'
 import { watchKeyboard } from './lib/keyboard'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { NotFound } from './components/ErrorPage'
@@ -53,6 +54,7 @@ if (sharedPlate) {
 const knownPath = ['/', '/index.html'].includes(location.pathname)
 
 watchKeyboard()
+reloadOnMissingFile()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
