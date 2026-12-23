@@ -182,7 +182,6 @@
 .studio-paints.paints { display: grid; grid-template-columns: repeat(8, 1fr); justify-items: center; gap: 8px 4px; padding: 6px 8px 10px; }
 .studio-paints .paint { flex: none; width: 28px; height: 28px; }
 .studio-paints .paint.auto { grid-column: span 2; width: auto; height: 28px; justify-self: stretch; justify-content: center; }
-.car-form > .btn.pri { margin-top: 12px !important; }
 
 /* swipe a sheet down by its handle */
 .drag-zone { touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none; }
@@ -864,12 +863,30 @@ html, body { overscroll-behavior-y: none; }
 .pace-picks { justify-content: center; margin-top: 10px; }
 .pace-picks button { background: #fff; }
 .pace-picks button.on { background: var(--blue); color: #fff; box-shadow: none; }
-/* the phone's keyboard: sheets and dialogs sit above it (--kb is the height it covers, set in useKeyboardInset) */
+/* the phone's keyboard (src/lib/keyboard.ts): sheets and dialogs sit above it, no taller than what is still visible */
 @media (max-width: 1023px) {
   .overlay { padding-bottom: var(--kb, 0px); transition: padding-bottom 0.2s ease-out; }
-  .overlay .sheet { max-height: calc(92dvh - var(--kb, 0px)); }
   .dialog-overlay { padding-bottom: calc(24px + var(--kb, 0px)); transition: padding-bottom 0.2s ease-out; }
+  html.kb .overlay .sheet { max-height: calc(var(--vvh) - 8px); padding-bottom: 20px; }
+  html.kb .sheet .grab { margin-bottom: 6px; }
+  html.kb .sheet-head { margin-bottom: 4px; }
+  html.kb .sheet-head h2 { font-size: 18px; }
+  html.kb .sheet-foot, html.kb .sched-foot { bottom: -20px; margin-bottom: -20px; padding: 10px 16px; }
+  /* the first-run steps: a short title, the field, and the button right above the keyboard */
+  html.kb .onb { min-height: var(--vvh); padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: 12px; }
+  html.kb .onb-step, html.kb .onb-step.onb-car { padding-top: 6px; }
+  html.kb .onb-step p, html.kb .onb-step .eyebrow { display: none; }
+  html.kb .onb h1 { margin-top: 4px; font-size: 26px; }
+  html.kb .onb-in { margin-top: 14px; }
+  html.kb .onb-car .plate-input { margin-top: 12px; }
+  html.kb .onb-fields { margin-top: 8px; }
+  html.kb .onb-cta { margin-top: 14px; padding: 13px; }
 }
+/* a form's main button (and what is wrong, above it) stays in view at the bottom of its sheet */
+.sheet-foot { position: sticky; bottom: calc(-20px - env(safe-area-inset-bottom)); z-index: 2; margin: 14px -16px calc(-20px - env(safe-area-inset-bottom)); padding: 12px 16px calc(14px + env(safe-area-inset-bottom)); background: var(--card); box-shadow: 0 -1px 0 var(--line); }
+.sheet-foot .btn { width: 100%; margin: 0 !important; }
+.sheet-foot .err { margin: 0 0 10px; }
+.sheet .sheet-foot:not(:last-child) { margin-bottom: 0; padding-bottom: 12px; }
 /* the top bar's icons, and the drawers' close button in the same spot, both the same way:
    1) the icon gathers to the centre (the menu's lines meet; the gear spins down to a point),
    2) two lines swing out into the X, with a little overshoot. Closing runs it backwards. */

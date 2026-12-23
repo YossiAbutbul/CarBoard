@@ -4,7 +4,7 @@ import { useApp } from '../data/AppData'
 import type { Status } from '../domain/due'
 import { Icon } from './Icon'
 import { ask } from './Dialog'
-import { useKeyboardInset } from '../lib/keyboard'
+import { enterMoves } from '../lib/keyboard'
 import { MorphIcon } from './MorphIcon'
 import { useBackLayer } from '../lib/back'
 import { PdfThumb, useFile } from './FileViewer'
@@ -254,7 +254,6 @@ export function Sheet({ title, onClose, dirty = false, children }: { title: stri
     }
   }) // eslint-disable-line react-hooks/exhaustive-deps
   const { sheet, handle } = useSwipeClose(() => void requestClose(), () => dirtyRef.current)
-  const overlay = useKeyboardInset<HTMLDivElement>() // lifts the sheet above the phone's keyboard
   // A tap closes the sheet only if it both starts and ends outside it: when the sheet changes height
   // under a finger (a field that opens the keyboard), the end of a tap inside can land outside.
   const downOutside = useRef(false)
@@ -262,7 +261,7 @@ export function Sheet({ title, onClose, dirty = false, children }: { title: stri
   return createPortal(
     <div
       className="overlay"
-      ref={overlay}
+      {...enterMoves}
       onPointerDown={e => (downOutside.current = e.target === e.currentTarget)}
       onClick={e => {
         if (e.target === e.currentTarget && downOutside.current) requestClose()

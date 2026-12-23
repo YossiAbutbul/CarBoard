@@ -5,6 +5,7 @@ import App from './App'
 import { UpdateBanner } from './components/UpdateBanner'
 import { DialogHost } from './components/Dialog'
 import { InstallPrompt } from './components/InstallPrompt'
+import { watchKeyboard } from './lib/keyboard'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { NotFound } from './components/ErrorPage'
 import './styles.css'
@@ -50,6 +51,8 @@ if (sharedPlate) {
 
 // The app lives at one address; every other one (Vercel sends them all here) is a 404 page.
 const knownPath = ['/', '/index.html'].includes(location.pathname)
+
+watchKeyboard()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -108,10 +108,12 @@ export function ServiceSheet({ onClose, kind = 'service', record }: { onClose():
           <Icon name={receipt ? 'check' : 'camera'} /> {receipt ? (receipt.type === 'application/pdf' ? 'צורף קובץ' : 'צולמה קבלה') : 'צילום או קובץ של הקבלה'}
           <input type="file" accept="image/*,application/pdf" onChange={e => setReceipt(e.target.files?.[0] ?? null)} />
         </label>
-        {err && <div className="err">{err}</div>}
-        <button className="btn pri" style={{ marginTop: 16 }} disabled={busy} onClick={save}>
-          {busy ? <span className="spin" /> : 'שמירה'}
-        </button>
+        <div className="sheet-foot">
+          {err && <div className="err">{err}</div>}
+          <button className="btn pri" disabled={busy} onClick={save}>
+            {busy ? <span className="spin" /> : 'שמירה'}
+          </button>
+        </div>
       </div>
     </Sheet>
   )

@@ -166,10 +166,12 @@ export function FuelSheet({ record, onClose }: { record?: Fuel; onClose(): void 
           </div>
           <button role="switch" aria-checked={full} aria-label="מילוי מלא" className={`switch ${full ? 'on' : ''}`} onClick={() => setFull(!full)} />
         </div>
-        {err && <div className="err">{err}</div>}
-        <button className="btn pri" style={{ marginTop: 16 }} disabled={busy} onClick={save}>
-          {busy ? <span className="spin" /> : 'שמירה'}
-        </button>
+        <div className="sheet-foot">
+          {err && <div className="err">{err}</div>}
+          <button className="btn pri" disabled={busy} onClick={save}>
+            {busy ? <span className="spin" /> : 'שמירה'}
+          </button>
+        </div>
         {record && (
           <ConfirmButton className="btn danger" style={{ marginTop: 8 }} question="למחוק את התדלוק?" onConfirm={async () => {
             await actions.deleteFuel(record.id)

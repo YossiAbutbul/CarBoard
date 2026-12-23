@@ -172,10 +172,12 @@ export function CarSheet({ car, onClose }: { car?: Car; onClose(): void }) {
             </div>
           )}
         </div>
-        {err && <div className="err">{err}</div>}
-        <button className="btn pri" style={{ marginTop: 16 }} disabled={busy} onClick={save}>
-          {busy ? <span className="spin" /> : editing ? 'שמירה' : 'הוספת רכב'}
-        </button>
+        <div className="sheet-foot">
+          {err && <div className="err">{err}</div>}
+          <button className="btn pri" disabled={busy} onClick={save}>
+            {busy ? <span className="spin" /> : editing ? 'שמירה' : 'הוספת רכב'}
+          </button>
+        </div>
       </div>
     </Sheet>
   )

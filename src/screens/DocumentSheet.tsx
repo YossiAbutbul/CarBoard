@@ -118,10 +118,12 @@ export function DocumentSheet({ doc, onClose }: { doc?: CarDocument; onClose(): 
           )}
           <input type="file" accept="image/*,application/pdf" multiple onChange={e => addFiles(e.target.files)} />
         </label>
-        {err && <div className="err">{err}</div>}
-        <button className="btn pri" style={{ marginTop: 16 }} disabled={uploading} onClick={save}>
-          שמירה
-        </button>
+        <div className="sheet-foot">
+          {err && <div className="err">{err}</div>}
+          <button className="btn pri" disabled={uploading} onClick={save}>
+            שמירה
+          </button>
+        </div>
         {doc && (
           <ConfirmButton className="btn danger" style={{ marginTop: 8 }} onConfirm={remove} question="למחוק את המסמך?" detail="המסמך והקבצים שלו יימחקו.">
             מחיקה

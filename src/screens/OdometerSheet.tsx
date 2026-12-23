@@ -119,13 +119,13 @@ export function OdometerSheet({ onClose }: { onClose(): void }) {
           <button onClick={() => bump(500)}>+500</button>
           <button onClick={() => bump(1000)}>+1,000</button>
         </div>
-        {err && <div className="err center">{err}</div>}
         {canFixLast && (
           <button className="btn" style={{ marginTop: 10 }} disabled={busy} onClick={fixLast}>
             <Icon name="edit" /> הקריאה הקודמת שגויה? לתקן ל־{fmtNum(n)}
           </button>
         )}
-        <div className="stack" style={{ marginTop: 16 }}>
+        <div className="sheet-foot">
+          {err && <div className="err center">{err}</div>}
           <button className="btn pri" disabled={busy || !n} onClick={save}>
             {busy ? <span className="spin" /> : 'שמירה'}
           </button>

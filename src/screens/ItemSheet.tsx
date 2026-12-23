@@ -314,10 +314,12 @@ export function ItemSheet({ item, onClose, onDone }: { item?: Item; onClose(): v
           </>
         )}
 
-        {err && <div className="err">{err}</div>}
-        <button className="btn pri" style={{ marginTop: 16 }} disabled={busy || uploading} onClick={save}>
-          שמירה
-        </button>
+        <div className="sheet-foot">
+          {err && <div className="err">{err}</div>}
+          <button className="btn pri" disabled={busy || uploading} onClick={save}>
+            שמירה
+          </button>
+        </div>
         {item && !REQUIRED.includes(item.kind) && (
           <ConfirmButton className="btn danger" style={{ marginTop: 8 }} onConfirm={remove} question="למחוק את התזכורת?" detail={`"${draft.label}" תימחק. אפשר להחזיר תזכורת קבועה מ"תזכורת חדשה".`}>
             מחיקת תזכורת
