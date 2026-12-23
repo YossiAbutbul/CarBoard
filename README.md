@@ -44,7 +44,7 @@ Data layout: `users/<uid>/<table>/<id>`, and files in `users/<uid>/files/<id>` (
 
 ```bash
 npm test             # the app's logic
-npm run test:rules   # who may read and write what, on a local Firestore emulator (needs Java 21 or newer)
+npm run test:rules   # who may read and write what, on a local Firestore emulator (needs Java 25 or newer)
 ```
 
 GitHub runs both, and the build, on every push to `main` and every pull request ([`checks.yml`](.github/workflows/checks.yml)). Vercel runs `npm test` before each build, so a failing test stops the release. The rules themselves are deployed by hand (above).
