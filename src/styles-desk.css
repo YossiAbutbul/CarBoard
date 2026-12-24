@@ -57,13 +57,10 @@
   .shell.desk .hero .greet h1 { font-size: 36px; }
   .shell.desk .scene .d-header { width: 300px; height: 300px; top: -60px; left: 30%; }
 
-  /* home: status cards first, then the actions and the weekly check side by side */
+  /* home: status cards first, then the four actions in a row */
   .shell.desk .home { display: flex; flex-direction: column; }
-  .shell.desk .home > .home-duo { order: 5; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 24px; align-items: start; }
-  .shell.desk .home-duo > .confirm { margin: 0; }
-  /* no weekly check this week: the four actions take the whole row */
-  .shell.desk .home-duo:not(:has(.confirm)) { grid-template-columns: 1fr; }
-  .shell.desk .home-duo:not(:has(.confirm)) .actions { grid-template-columns: repeat(4, 1fr); }
+  .shell.desk .home > .home-duo { order: 5; display: grid; grid-template-columns: 1fr; gap: 16px; margin-top: 24px; align-items: start; }
+  .shell.desk .home-duo .actions { grid-template-columns: repeat(4, 1fr); }
   .shell.desk .tiles { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
 
   /* the actions, larger: an icon tile, the label, and what it is for */
@@ -95,8 +92,8 @@
   .shell.desk .home > .sec { grid-column: 1; grid-row: 2; }
   .shell.desk .home > .tiles { grid-column: 1; grid-row: 3; align-content: start; }
   .shell.desk .home > .code-row { grid-column: 1; grid-row: 4; }
-  .shell.desk .home > .home-duo, .shell.desk .home > .home-duo:not(:has(.confirm)) { grid-column: 2; grid-row: 2 / 5; display: grid; grid-template-columns: 1fr; gap: 14px; margin-top: 24px; }
-  .shell.desk .home-duo:not(:has(.confirm)) .actions, .shell.desk .home-duo .actions { grid-template-columns: 1fr 1fr; }
+  .shell.desk .home > .home-duo { grid-column: 2; grid-row: 2 / 5; display: grid; grid-template-columns: 1fr; gap: 14px; margin-top: 24px; }
+  .shell.desk .home-duo .actions { grid-template-columns: 1fr 1fr; }
   .shell.desk .upcoming { display: grid; gap: 2px; background: var(--card); border-radius: 20px; padding: 16px 14px 10px; }
   .upcoming h3 { margin: 0 6px 8px; font-size: 15px; font-weight: 700; }
   .upcoming button { display: flex; align-items: center; gap: 12px; padding: 9px 6px; border-radius: 12px; text-align: right; transition: background 0.15s; }

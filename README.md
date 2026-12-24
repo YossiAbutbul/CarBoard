@@ -2,7 +2,7 @@
 
 A Hebrew (RTL) PWA that keeps everything about your cars in one place: km, services, test (טסט), insurance and documents, with reminders by km or by date.
 
-- **Smart km.** The app estimates today's km from your last reading and your own daily average. A weekly card asks “is it about right?”.
+- **Km.** Always the last reading you entered; nothing is guessed in between. Once a week, on entering the app, one prompt asks to update it (for all your cars together, and never more than one, however long you were away).
 - **Plate lookup.** Type the plate number and make, model, year, colour and the test expiry come from the Ministry of Transport open data (data.gov.il).
 - **Reminders.** Each item (service, test, insurance, tyres, brakes, battery, custom) is due at a km limit or a date, whichever comes first. You can export them to the phone calendar (.ics) with an alert 7 days before.
 - **The car's code.** The immobiliser code, sealed on the device (AES-256-GCM) before it is saved, and opened with a fingerprint or face (a passkey) or with the vault password. Each family member opens it with a password of their own (it is sealed to each one separately), and the server never sees it; without the password and the passkey it cannot be recovered.
@@ -61,7 +61,7 @@ React 19 + TypeScript + Vite, `vite-plugin-pwa`, Firebase (Auth, Firestore), pla
 
 ```
 src/
-  domain/    km estimate, due logic, reminders, default items
+  domain/    km readings, due logic, reminders, default items
   data/      Store interface: localStore (IndexedDB) and firebaseStore
   lib/       plate lookup, .ics export, Hebrew formatting
   screens/   Home, Services, Documents, Settings + sheets

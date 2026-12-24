@@ -10,7 +10,6 @@ import { useApp } from '../data/AppData'
 import { PlateInput, usePlateLookup } from '../components/PlateField'
 import { formatPlate, plateDigits } from '../lib/govil'
 import { userMessage } from '../lib/errors'
-import { YEARLY_CHOICES } from '../domain/odometer'
 
 /** The top of every first-run screen: a back arrow (none on the first screen) and the progress dots. */
 function OnbTop({ step, onBack }: { step: number; onBack?: () => void }) {
@@ -22,7 +21,7 @@ function OnbTop({ step, onBack }: { step: number; onBack?: () => void }) {
         </button>
       )}
       <div className="onb-dots" aria-hidden="true">
-        {[0, 1, 2, 3, 4].map(i => (
+        {[0, 1, 2, 3].map(i => (
           <i key={i} className={i === step ? 'on' : i < step ? 'done' : ''} />
         ))}
       </div>
@@ -72,7 +71,7 @@ export function Intro({ name, onName, onAdding, startAt = 0, afterName }: { name
             next()
           }}
         >
-          <div className="eyebrow">שלב 1 מתוך 3</div>
+          <div className="eyebrow">שלב 1 מתוך 2</div>
           <h1>איך קוראים לך?</h1>
           <p>כדי שנדע איך לפנות אליך.</p>
           <input className="in onb-in" autoFocus value={draft} onChange={e => setDraft(e.target.value)} placeholder="השם שלך" enterKeyHint="next" />
@@ -164,7 +163,7 @@ function CarStep({ first, car, extra, onAdding, onAdded, onSaved }: { first: str
         </>
       ) : (
         <>
-          <div className="eyebrow">שלב 2 מתוך 3</div>
+          <div className="eyebrow">שלב 2 מתוך 2</div>
           <h1>{first ? `נעים מאוד, ${first}.` : 'נעים מאוד.'}</h1>
           <p>עכשיו הרכב. מספיק מספר הרישוי: את היצרן, הדגם, הצבע ותוקף הטסט נביא ממשרד התחבורה.</p>
         </>
@@ -201,7 +200,7 @@ function CarStep({ first, car, extra, onAdding, onAdded, onSaved }: { first: str
   )
 }
 
-/** First run: back from the yearly-km question to fix the car just added, in the same look. */
+/** First run: back from the 'all set' screen to fix the car just added, in the same look. */
 export function CarFix({ car, name, onDone, onBack }: { car: Car; name: string; onDone(): void; onBack(): void }) {
   return (
     <div className="onb">
@@ -217,56 +216,8 @@ export function ExtraCar({ car, onDone }: { car?: Car; onDone(): void }) {
   return (
     <div className="onb">
       <Scene one />
-      <OnbTop step={4} onBack={onDone} />
+      <OnbTop step={3} onBack={onDone} />
       <CarStep first="" car={car} extra onAdded={onDone} onSaved={onDone} />
-    </div>
-  )
-}
-
-const YEARLY = YEARLY_CHOICES
-
-/**
- * After the first car is saved: about how far it goes in a year. Until the owner's own km updates show
- * the real pace, the app's km guess runs on this instead of the national average. Can be skipped.
- */
-export function KmSurvey({ car, onPick, onNext, onBack }: { car: Car; onPick(yearly: number | null): void; onNext(): void; onBack(): void }) {
-  // saved as soon as it is picked, so going back and forth keeps the choice
-  const [pick, setPick] = useState<number | null>(YEARLY.some(([, km]) => km === car.yearly_km) ? car.yearly_km! : null)
-  const choose = (km: number) => {
-    setPick(km)
-    onPick(km)
-  }
-  return (
-    <div className="onb">
-      <Scene one />
-      <OnbTop step={3} onBack={onBack} />
-      <div className="onb-step">
-        <div className="eyebrow">שלב 3 מתוך 3</div>
-        <h1>כמה ק״מ בשנה, בערך?</h1>
-        <p>כך נדע לנחש את הק״מ של ה{car.name} בין עדכון לעדכון. אחרי כמה עדכונים נלמד את הקצב האמיתי.</p>
-        <div className="km-picks" role="radiogroup" aria-label="ק״מ בשנה">
-          {YEARLY.map(([label, km]) => (
-            <button key={km} role="radio" aria-checked={pick === km} className={pick === km ? 'on' : ''} onClick={() => choose(km)}>
-              {label}
-            </button>
-          ))}
-        </div>
-        <div className="km-month" aria-live="polite">
-          {pick ? `≈ ${(Math.round(pick / 12 / 50) * 50).toLocaleString('he-IL')} ק״מ בחודש` : ' '}
-        </div>
-        <button className="btn onb-cta" disabled={!pick} onClick={onNext}>
-          המשך <Icon name="forward" />
-        </button>
-        <button
-          className="onb-back"
-          onClick={() => {
-            if (pick) onPick(null) // skipping drops a choice made a moment ago
-            onNext()
-          }}
-        >
-          לא יודע, דלג
-        </button>
-      </div>
     </div>
   )
 }
@@ -279,7 +230,7 @@ export function Ready({ name, car, onStart, onSkip, onBack, onAddAnother, onEdit
   return (
     <div className="onb">
       <Scene one />
-      <OnbTop step={4} onBack={onBack} />
+      <OnbTop step={3} onBack={onBack} />
       <div className="onb-step ready">
         {/* more than one car: switch between them here, and fix any of them */}
         {many && (
@@ -326,7 +277,7 @@ interface Stop {
 }
 
 const stops = (name: string): Stop[] => [
-  { target: 'km', title: 'הק״מ של הרכב', text: 'נעריך אותו כל יום לפי הנסיעות שלך, ופעם בשבוע נבקש לאשר.' },
+  { target: 'km', title: 'הק״מ של הרכב', text: 'הקריאה האחרונה שהזנת. פעם בשבוע, כשנכנסים לאפליקציה, נבקש לעדכן אותה.' },
   { target: 'insurance', title: 'ביטוח', text: 'מתי הפוליסה נגמרת. לחיצה פותחת את החברה, מספר הפוליסה והצילום.' },
   { target: 'test', title: 'טסט', text: 'התאריך הגיע ממשרד התחבורה. אפשר לצרף צילום של הרישיון.' },
   { target: 'actions', title: 'פעולות מהירות', text: 'עדכון ק״מ, תזכורת חדשה, טיפול שעשית או מסמך.' },

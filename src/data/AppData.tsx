@@ -5,7 +5,7 @@ import type { Car, Data, Item, Table } from '../types'
 type Row = { id: string } & Record<string, unknown>
 import { emptyData, type Family, type Store } from './store'
 import { makeActions, type Actions } from './actions'
-import { estimateKm, type KmEstimate } from '../domain/odometer'
+import { carKm, type CarKm } from '../domain/odometer'
 import { buildReminders, needsAttention, type Reminder } from '../domain/reminders'
 import { setBadge } from '../lib/badge'
 import { defaultItems } from '../domain/defaults'
@@ -21,7 +21,8 @@ interface Ctx {
   setCarOrder(ids: string[]): void // this person's order of the cars; the first opens at start
   actions: Actions
   car: Car | null
-  km: KmEstimate
+  km: CarKm
+  visit: number // goes up each time the app is entered again (after 5 minutes), once its data is fresh
   reminders: Reminder[]
   family: Family | null // cloud only: the family this user shares cars with
   reload(): Promise<void>
@@ -44,7 +45,7 @@ async function addMissing(store: Store, d: Data) {
   let added = 0
   for (const car of d.cars) {
     const have = new Set(d.items.filter(i => i.car_id === car.id).map(i => i.kind))
-    const km = estimateKm(d.readings.filter(r => r.car_id === car.id), undefined, car.yearly_km).value
+    const km = carKm(d.readings.filter(r => r.car_id === car.id)).value
     for (const it of defaultItems(car.id, km, null))
       if (!have.has(it.kind) && REQUIRED.includes(it.kind)) {
         await store.insert('items', it)
@@ -138,15 +139,18 @@ export function AppDataProvider({ store: raw, children }: { store: Store; childr
     reload()
   }, [reload])
 
-  // Family members change things too: back in the app after 5 minutes away, read everything again.
+  // Family members change things too, and so do other devices: back in the app after 5 minutes away,
+  // read everything again, and then count it as a new visit.
+  const [visit, setVisit] = useState(0)
   useEffect(() => {
-    if (store.mode !== 'cloud') return
-    const onShow = () => {
-      if (document.visibilityState === 'visible' && Date.now() - lastFull.current > 5 * 60 * 1000) reload()
+    const onShow = async () => {
+      if (document.visibilityState !== 'visible' || Date.now() - lastFull.current <= 5 * 60 * 1000) return
+      await reload()
+      setVisit(v => v + 1)
     }
     document.addEventListener('visibilitychange', onShow)
     return () => document.removeEventListener('visibilitychange', onShow)
-  }, [store, reload])
+  }, [reload])
 
   const setCarId = useCallback((id: string) => {
     setCarIdState(id)
@@ -170,7 +174,7 @@ export function AppDataProvider({ store: raw, children }: { store: Store; childr
   const actions = useMemo(() => makeActions(store, () => dataRef.current, refresh), [store, refresh])
 
   const car = sorted.cars.find(c => c.id === carId) ?? sorted.cars[0] ?? null
-  const km = useMemo(() => estimateKm(data.readings.filter(r => r.car_id === car?.id), undefined, car?.yearly_km), [data.readings, car?.id, car?.yearly_km])
+  const km = useMemo(() => carKm(data.readings.filter(r => r.car_id === car?.id)), [data.readings, car?.id])
   const reminders = useMemo(
     () => buildReminders(data.items.filter(i => i.car_id === car?.id), km),
     [data.items, car?.id, km],
@@ -181,7 +185,7 @@ export function AppDataProvider({ store: raw, children }: { store: Store; childr
   }, [reminders])
 
   return (
-    <C.Provider value={{ store, data: sorted, loading, error, setCarId, setCarOrder, actions, car, km, reminders, family, reload }}>{children}</C.Provider>
+    <C.Provider value={{ store, data: sorted, loading, error, setCarId, setCarOrder, actions, car, km, visit, reminders, family, reload }}>{children}</C.Provider>
   )
 }
 

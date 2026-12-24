@@ -25,8 +25,21 @@ describe('month summary', () => {
     expect(s.servicesSpent).toBe(350)
     expect(s.total).toBe(855)
     expect(s.prevTotal).toBe(300)
-    expect(s.km).toBeGreaterThan(1100)
+    expect(s.km).toBe(1200)
     expect(s.empty).toBe(false)
+  })
+
+  it('says how far only with a reading near each end of the month', () => {
+    const d = data()
+    expect(monthSummary({ ...d, readings: d.readings.slice(0, 1) }, 'c', '2026-09').km).toBeNull() // none since the start
+    expect(monthSummary({ ...d, readings: [{ ...d.readings[0], date: '2026-07-01' }, d.readings[1]] }, 'c', '2026-09').km).toBeNull()
+    expect(monthSummary({ ...d, readings: [{ ...d.readings[0], date: '2026-08-25' }, { ...d.readings[1], date: '2026-09-24' }] }, 'c', '2026-09').km).toBe(1200)
+  })
+
+  it('what is due soon: by date, or by the km left', () => {
+    const base = { car_id: 'c', kind: 'custom' as const, label: '', every_km: null, every_months: null, due_date: null }
+    const items = [{ ...base, id: 'near', due_km: 12000 }, { ...base, id: 'far', due_km: 20000 }]
+    expect(monthSummary({ ...data(), items }, 'c', '2026-09').upcoming).toMatchObject([{ item: { id: 'near' }, days: null, kmLeft: 800 }])
   })
 
   it('an empty month, and the month before January', () => {

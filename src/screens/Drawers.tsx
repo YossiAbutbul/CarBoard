@@ -17,7 +17,7 @@ import { setGuest } from '../data/guest'
 import { GoogleMark } from '../components/GoogleMark'
 import { downloadIcs } from '../lib/ics'
 import { fmtNum } from '../lib/i18n'
-import { estimateKm } from '../domain/odometer'
+import { carKm } from '../domain/odometer'
 import { buildReminders } from '../domain/reminders'
 import type { OpenSheet } from '../App'
 import type { Family } from '../data/store'
@@ -117,8 +117,8 @@ export function CarsDrawer({ open, onClose }: { open: OpenSheet; onClose(): void
   })
   const cars = drag.ids.map(id => data.cars.find(c => c.id === id)!).filter(Boolean)
   // a car with something to handle now (due or overdue) shows it on its card: the worse of the two
-  const urgency = (carId: string, yearly?: number | null) => {
-    const km = estimateKm(data.readings.filter(r => r.car_id === carId), undefined, yearly)
+  const urgency = (carId: string) => {
+    const km = carKm(data.readings.filter(r => r.car_id === carId))
     const s = buildReminders(data.items.filter(i => i.car_id === carId), km).map(r => r.status)
     return s.includes('overdue') ? 'overdue' : s.includes('due') ? 'due' : null
   }
@@ -127,7 +127,7 @@ export function CarsDrawer({ open, onClose }: { open: OpenSheet; onClose(): void
       {cars.length > 1 && <p className="car-order-hint">לחיצה ארוכה על רכב כדי להזיז אותו</p>}
       <div className="car-list" ref={drag.list}>
         {cars.map(c => {
-          const urgent = urgency(c.id, c.yearly_km)
+          const urgent = urgency(c.id)
           return (
             <div key={c.id} data-id={c.id} className={`car-row ${c.id === car?.id ? 'on' : ''} ${urgent ? 'alerted' : ''} ${drag.dragging === c.id ? 'dragging' : ''}`} style={drag.dragging === c.id ? { transform: `translateY(${drag.dy}px)` } : undefined}>
               <button
@@ -207,7 +207,7 @@ export function CarsPane({ open }: { open: OpenSheet }) {
       <h2>{family ? (family.title ? `הרכבים של מש' ${family.title.replace(/^(משפחת|מש['׳])\s*/, '')}` : 'רכבי המשפחה') : 'הרכבים שלי'}</h2>
       <div className="car-list pane-list" ref={drag.list}>
         {cars.map(c => {
-          const km = estimateKm(data.readings.filter(r => r.car_id === c.id), undefined, c.yearly_km)
+          const km = carKm(data.readings.filter(r => r.car_id === c.id))
           // the two things most worth knowing: whatever needs attention first, else the nearest dates
           const rs = buildReminders(data.items.filter(i => i.car_id === c.id), km).filter(r => r.status !== 'unset')
           const attention = rs.filter(r => r.status !== 'ok')
@@ -275,7 +275,7 @@ export function SettingsDrawer({
   onSummary(): void // the monthly summary
   onClose(): void
 }) {
-  const { car, km, reminders, store, actions, data } = useApp()
+  const { car, reminders, store, actions, data } = useApp()
   return (
     <Drawer title="הגדרות" side="end" onClose={onClose}>
       <section className="drawer-sec">
@@ -316,7 +316,7 @@ export function SettingsDrawer({
               </span>
               <div>
                 <div className="t">הוספה ליומן של הטלפון</div>
-                <div className="s">התראה 7 ימים לפני כל מועד. מועדי ק״מ לפי {fmtNum(km.perDay)} ק״מ ביום.</div>
+                <div className="s">התראה 7 ימים לפני כל מועד. תזכורת לפי ק״מ בלבד לא נכנסת ליומן, כי אין לה תאריך.</div>
               </div>
             </div>
             <button className="btn" style={{ marginTop: 14, background: '#fff' }} onClick={() => downloadIcs(car, reminders.filter(r => r.status !== 'unset'))}>

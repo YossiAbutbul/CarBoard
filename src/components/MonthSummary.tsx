@@ -4,7 +4,7 @@ import { useApp } from '../data/AppData'
 import { useBackLayer } from '../lib/back'
 import { monthSummary, prevMonth } from '../domain/summary'
 import { thisMonth } from '../lib/summaryDue'
-import { fmtMoney, fmtNum, fmtShortDate, fmtDays } from '../lib/i18n'
+import { fmtKm, fmtMoney, fmtNum, fmtShortDate, fmtDays } from '../lib/i18n'
 import { Icon } from './Icon'
 import { Plate } from './Chrome'
 
@@ -152,7 +152,9 @@ export function MonthSummarySheet({ onClose, start }: { onClose(): void; start?:
             <h3>בחודש הקרוב</h3>
             {s.upcoming.slice(0, 4).map(u => (
               <div key={u.item.id}>
-                <time className={u.days < 0 ? 'late' : ''}>{u.days < 0 ? 'עבר' : u.days === 0 ? 'היום' : `בעוד ${fmtDays(u.days)}`}</time>
+                <time className={(u.days ?? u.kmLeft!) < 0 ? 'late' : ''}>
+                  {(u.days ?? u.kmLeft!) < 0 ? 'עבר' : u.days == null ? fmtKm(u.kmLeft!) : u.days === 0 ? 'היום' : `בעוד ${fmtDays(u.days)}`}
+                </time>
                 <span>{u.item.label}</span>
               </div>
             ))}
