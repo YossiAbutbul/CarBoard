@@ -1,5 +1,5 @@
-import type { Data, Item, ServiceRecord } from '../types'
-import { estimateKm } from './odometer'
+import type { Data, Item, Reading, ServiceRecord } from '../types'
+import { carKm } from './odometer'
 import { dueInfo } from './due'
 import { totals } from './fuel'
 import { addDays } from '../lib/dates'
@@ -11,13 +11,13 @@ import { addDays } from '../lib/dates'
 
 export interface MonthSummary {
   month: string // YYYY-MM
-  km: number | null // driven that month (null: no readings to tell)
+  km: number | null // driven that month (null: not enough readings to tell)
   fuel: { spent: number; liters: number; count: number; perLiter: number | null }
   services: ServiceRecord[]
   servicesSpent: number
   total: number // fuel + services
   prevTotal: number // the month before, for the comparison
-  upcoming: { item: Item; days: number }[] // due within 30 days of the month's end
+  upcoming: { item: Item; days: number | null; kmLeft: number | null }[] // due soon: within 30 days, or 1,000 km (days null)
   empty: boolean // nothing logged that month
 }
 
@@ -39,25 +39,32 @@ function spentIn(data: Data, carId: string, month: string) {
   return { fuel, services, servicesSpent: services.reduce((n, s) => n + (s.price ?? 0), 0) }
 }
 
+// a reading this many days before the month's edge still stands for it (a weekly update, a few days late)
+const EDGE_DAYS = 10
+/** The km at a month's edge: the last reading by then, or null when it is too old to tell. */
+function kmAt(readings: Reading[], date: string): number | null {
+  const { value, checkedDaysAgo } = carKm(readings.filter(r => r.date <= date), date)
+  return checkedDaysAgo != null && checkedDaysAgo <= EDGE_DAYS ? value : null
+}
+
 export function monthSummary(data: Data, carId: string, month: string): MonthSummary {
   const start = `${month}-01`
   const end = addDays(`${nextMonth(month)}-01`, -1) // the month's last day
   const readings = data.readings.filter(r => r.car_id === carId)
-  const yearly = data.cars.find(c => c.id === carId)?.yearly_km
-  // km at each end of the month, from what was known by then
-  const before = readings.filter(r => r.date <= start)
-  const by = readings.filter(r => r.date <= end)
-  const km = before.length && by.length ? Math.max(0, Math.round(estimateKm(by, end, yearly).value - estimateKm(before, start, yearly).value)) : null
+  const from = kmAt(readings, start)
+  const to = kmAt(readings, end)
+  const km = from != null && to != null ? Math.max(0, to - from) : null
 
   const now = spentIn(data, carId, month)
   const prev = spentIn(data, carId, prevMonth(month))
   const liters = data.fuel.filter(f => f.car_id === carId && f.date.startsWith(month)).reduce((n, f) => n + (f.liters ?? 0), 0)
-  const kmNow = estimateKm(readings, undefined, yearly)
+  const kmNow = carKm(readings)
   const upcoming = data.items
     .filter(i => i.car_id === carId)
-    .map(item => ({ item, days: dueInfo(item, kmNow).days }))
-    .filter((u): u is { item: Item; days: number } => u.days != null && u.days <= 30)
-    .sort((a, b) => a.days - b.days)
+    .map(item => ({ item, ...dueInfo(item, kmNow) }))
+    .filter(u => u.status !== 'unset' && u.status !== 'ok')
+    .sort((a, b) => (a.days ?? 0) - (b.days ?? 0)) // by km: with today's
+    .map(({ item, days, kmLeft }) => ({ item, days, kmLeft }))
 
   const total = now.fuel.spent + now.servicesSpent
   return {

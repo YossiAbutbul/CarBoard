@@ -242,7 +242,7 @@ export function ItemSheet({ item, onClose, onDone }: { item?: Item; onClose(): v
             ) : (
               <DateField value={dueDate} onChange={setDueDate} placeholder="תאריך התור" label="המועד הבא" />
             )}
-            <DueLine mode={mode} dueKm={numOrNull(dueKm)} dueDate={dueDate} kmNow={km.value} perDay={km.perDay} />
+            <DueLine mode={mode} dueKm={numOrNull(dueKm)} dueDate={dueDate} kmNow={km.value} />
             {mode === startMode && item?.due_km && item?.due_date && (
               <div className="hint" style={{ marginTop: 4 }}>
                 {mode === 'km' ? `יש גם תאריך: ${fmtDate(item.due_date)}` : `יש גם יעד: ${fmtNum(item.due_km)} ק״מ`}. מה שמגיע קודם קובע.
@@ -345,17 +345,15 @@ export function ItemSheet({ item, onClose, onDone }: { item?: Item; onClose(): v
   )
 }
 
-/** How far the next time is: km left (and about how many days), or days left (and about how many km). */
-function DueLine({ mode, dueKm, dueDate, kmNow, perDay }: { mode: 'km' | 'date'; dueKm: number | null; dueDate: string; kmNow: number; perDay: number }) {
+/** How far the next time is: km left (from the last reading), or days left. */
+function DueLine({ mode, dueKm, dueDate, kmNow }: { mode: 'km' | 'date'; dueKm: number | null; dueDate: string; kmNow: number }) {
   if (mode === 'km') {
     if (!dueKm) return null
     const left = dueKm - kmNow
     if (left <= 0) return <div className="due-line late">עבר לפני {fmtNum(-left)} ק״מ</div>
-    const days = perDay > 0 ? Math.round(left / perDay) : null
     return (
       <div className="due-line">
         נשארו <b>{fmtNum(left)} ק״מ</b>
-        {days != null && <> · בערך {fmtDays(days)}</>}
       </div>
     )
   }
@@ -365,7 +363,6 @@ function DueLine({ mode, dueKm, dueDate, kmNow, perDay }: { mode: 'km' | 'date';
   return (
     <div className="due-line">
       {days === 0 ? 'היום' : <>בעוד <b>{fmtDays(days)}</b></>}
-      {days > 0 && perDay > 0 && <> · עד אז עוד כ־{fmtNum(Math.round((days * perDay) / 50) * 50)} ק״מ</>}
     </div>
   )
 }

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { Data, Item, Reading, Table } from '../types'
-import { estimateKm, kmPerDay, readingError } from './odometer'
+import { carKm, carsToAsk, readingError } from './odometer'
 import { dueInfo } from './due'
 import { buildReminders } from './reminders'
-import { notesFor, stepFor, targetKey } from './notify'
+import { kmStepFor, notesFor, stepFor, targetKey } from './notify'
+import { buildIcs } from '../lib/ics'
 import { makeActions } from '../data/actions'
 import { emptyData, type Store } from '../data/store'
 import { createVault, sealCode, type VaultRecord } from '../lib/vault'
@@ -18,35 +19,45 @@ const addRest = async (actions: ReturnType<typeof makeActions>, carId: string, k
 const reading = (km: number, date: string, id = `${km}-${date}`): Reading => ({ id, car_id: 'c1', km, date, source: 'manual' })
 const item = (p: Partial<Item>): Item => ({ id: 'i1', car_id: 'c1', kind: 'service', label: 'טיפול', every_km: null, every_months: null, due_km: null, due_date: null, ...p })
 
-describe('km estimate', () => {
+describe('km', () => {
   it('is 0 with no readings', () => {
-    expect(estimateKm([], '2026-10-08')).toMatchObject({ value: 0, last: null })
+    expect(carKm([], '2026-10-08')).toEqual({ value: 0, checkedDaysAgo: null, last: null })
   })
-  it('uses the national average (40/day) with one reading', () => {
-    const e = estimateKm([reading(10000, '2026-10-01')], '2026-10-08')
-    expect(e).toMatchObject({ value: 10280, perDay: 40, learned: false, checkedDaysAgo: 7 })
-  })
-  it('learns the daily average from two readings', () => {
-    const rs = [reading(10000, '2026-09-01'), reading(11000, '2026-09-21')]
-    expect(kmPerDay(rs)).toBe(50)
-    expect(estimateKm(rs, '2026-09-25')).toMatchObject({ value: 11200, learned: true })
-  })
-  it('does not learn from readings less than 3 days apart', () => {
-    expect(kmPerDay([reading(1000, '2026-09-01'), reading(1100, '2026-09-02')])).toBeNull()
-  })
-  it('uses the yearly km the owner gave, until readings show the real pace', () => {
-    // 18,250 km a year is 50 a day
-    const e = estimateKm([reading(10000, '2026-10-01')], '2026-10-08', 18250)
-    expect(e).toMatchObject({ value: 10350, perDay: 50, learned: false, basis: 'yearly' })
-    const rs = [reading(10000, '2026-09-01'), reading(10600, '2026-09-21')] // 30/day of their own
-    expect(estimateKm(rs, '2026-09-25', 18250)).toMatchObject({ value: 10720, learned: true, basis: 'learned' })
-  })
-  it('falls back to the national average without a yearly km', () => {
-    expect(estimateKm([reading(10000, '2026-10-01')], '2026-10-08', null)).toMatchObject({ perDay: 40, basis: 'average' })
-  })
-  it('reads unsorted input correctly', () => {
+  it('stays the last reading, however long ago it was', () => {
     const rs = [reading(11000, '2026-09-21'), reading(10000, '2026-09-01')]
-    expect(estimateKm(rs, '2026-09-21').value).toBe(11000)
+    expect(carKm(rs, '2026-09-21')).toMatchObject({ value: 11000, checkedDaysAgo: 0 })
+    expect(carKm(rs, '2026-12-21')).toMatchObject({ value: 11000, checkedDaysAgo: 91 })
+  })
+})
+
+describe('the weekly request to update the km', () => {
+  const c = (id: string) => ({ ...car, id })
+  const at = (car_id: string, date: string): Reading => ({ ...reading(10000, date, `${car_id}-${date}`), car_id })
+  // enters the app on each of the days, never answering: how many cars it asks about each time
+  const enter = (days: string[], cars = [c('c1')], readings = [at('c1', '2026-10-01')]) => {
+    let asked: string | null = null
+    return days.map(day => {
+      const n = carsToAsk(cars, readings, asked, day).length
+      if (n) asked = day
+      return n
+    })
+  }
+
+  it('waits a week after a reading, so a new car is not asked about', () => {
+    expect(enter(['2026-10-01', '2026-10-07', '2026-10-08'])).toEqual([0, 0, 1])
+  })
+  it('asks once a week, whether it was answered or not', () => {
+    expect(enter(['2026-10-08', '2026-10-08', '2026-10-09', '2026-10-14', '2026-10-15', '2026-10-16'])).toEqual([1, 0, 0, 0, 1, 0])
+  })
+  it('asks once after a month away, not once for each week missed', () => {
+    expect(enter(['2026-10-08', '2026-11-08', '2026-11-08', '2026-11-09', '2026-11-10'])).toEqual([1, 1, 0, 0, 0])
+  })
+  it('asks about all the cars that need it at once, and not about one updated this week', () => {
+    const readings = [at('c1', '2026-10-01'), at('c2', '2026-09-01'), at('c3', '2026-09-01'), at('c3', '2026-10-06')]
+    expect(carsToAsk([c('c1'), c('c2'), c('c3')], readings, null, '2026-10-08').map(x => x.id)).toEqual(['c1', 'c2'])
+  })
+  it('a wrong clock (asked "in the future") does not silence it', () => {
+    expect(carsToAsk([c('c1')], [at('c1', '2026-10-01')], '2030-01-01', '2026-10-08')).toHaveLength(1)
   })
 })
 
@@ -64,7 +75,7 @@ describe('reading checks', () => {
 })
 
 describe('due status', () => {
-  const km = { value: 100000, perDay: 50, learned: true, basis: 'learned' as const, checkedDaysAgo: 0, last: null }
+  const km = { value: 100000, checkedDaysAgo: 0, last: null }
   const today = '2026-10-08'
   it('is unset without a km or date target', () => expect(dueInfo(item({}), km, today).status).toBe('unset'))
   it('is ok far from the target', () => expect(dueInfo(item({ due_km: 110000, every_km: 15000 }), km, today).status).toBe('ok'))
@@ -82,16 +93,27 @@ describe('due status', () => {
     expect(dueInfo(item({ due_km: 110000, booked: { date: today, time: '09:00' } }), km, today).status).toBe('ok')
   })
   it('takes whichever limit comes first', () => {
-    // km: 5,000 left at 50/day = 100 days; date: 10 days → date wins
+    // km: 5,000 left is fine; date: 10 days is soon → the date counts
     const d = dueInfo(item({ due_km: 105000, due_date: addDays(today, 10) }), km, today)
-    expect(d.by).toBe('date')
-    expect(d.status).toBe('soon')
+    expect(d).toMatchObject({ by: 'date', status: 'soon', days: 10 })
+    // the other way round: 100 km left, and months to the date
+    expect(dueInfo(item({ due_km: 100100, due_date: addDays(today, 200) }), km, today)).toMatchObject({ by: 'km', status: 'due', days: null, kmLeft: 100 })
+  })
+  it('with both limits equally far, the one with more of its interval used', () => {
+    const both = { every_km: 15000, every_months: 12 }
+    expect(dueInfo(item({ ...both, due_km: 105000, due_date: addDays(today, 300) }), km, today).by).toBe('km')
+    expect(dueInfo(item({ ...both, due_km: 114000, due_date: addDays(today, 100) }), km, today).by).toBe('date')
+  })
+  it('a km limit gets no made-up date, and does not move until a reading is entered', () => {
+    const it1 = item({ due_km: 100300 })
+    expect(dueInfo(it1, km, today)).toMatchObject({ status: 'soon', kmLeft: 300, dueOn: null })
+    expect(dueInfo(it1, km, addDays(today, 90))).toEqual(dueInfo(it1, km, today))
   })
 })
 
 describe('reminders', () => {
   it('sorts the most urgent first', () => {
-    const km = estimateKm([reading(100000, todayIso())])
+    const km = carKm([reading(100000, todayIso())])
     const rs = buildReminders(
       [item({ id: 'a', due_km: 120000 }), item({ id: 'b', due_km: 99000 }), item({ id: 'c', due_date: addDays(todayIso(), 20) }), item({ id: 'd' })],
       km,
@@ -102,6 +124,12 @@ describe('reminders', () => {
     expect(rs[0].headline).toBe('לפני 1,000 ק״מ')
     const late = buildReminders([item({ id: 'e', due_date: addDays(todayIso(), -4) })], km)
     expect(late[0].headline).toBe('לפני 4 ימים')
+  })
+  it('go to the calendar only when they have a date', () => {
+    const rs = buildReminders([item({ id: 'km', due_km: 120000 }), item({ id: 'both', due_km: 100100, due_date: '2027-03-01' })], carKm([reading(100000, todayIso())]))
+    const ics = buildIcs({ ...car, id: 'c1' }, rs)
+    expect(ics.match(/BEGIN:VEVENT/g)).toHaveLength(1)
+    expect(ics).toMatch(/UID:both@.*\r\n.*\r\nDTSTART;VALUE=DATE:20270301/)
   })
 })
 
@@ -294,7 +322,22 @@ describe('push notifications', () => {
   })
   it('by km: how many km are left', () => {
     const n = notesFor(car1, [mk({ id: 'i1', label: 'שמן', due_km: 100200 })], rd, {}, today)
-    expect(n[0].body).toMatch(/נשארו 200 ק״מ/)
+    expect(n[0].body).toBe('נשארו 200 ק״מ')
+  })
+  it('by km: 1,000 km before for "a month / two weeks before", 200 for "a week" or less, and once past it', () => {
+    const at = (days: number[], late = true) => [1500, 1000, 500, 200, 0, -1].map(left => kmStepFor(left, { days, late }))
+    expect(at([30, 7])).toEqual([null, 'km1000', 'km1000', 'km200', 'km200', 'late'])
+    expect(at([7, 1, 0])).toEqual([null, null, null, 'km200', 'km200', 'late'])
+    expect(at([14], false)).toEqual([null, 'km1000', 'km1000', 'km1000', 'km1000', null])
+    expect(at([])).toEqual([null, null, null, null, null, 'late'])
+  })
+  it('by km: each step once, with no new reading nothing more is sent', () => {
+    const r = mk({ id: 'i1', due_km: 100150 })
+    const prefs = { days: [30, 7], late: true }
+    expect(notesFor(car1, [r], rd, { [targetKey(r)]: ['km1000'] }, today, prefs)[0].step).toBe('km200')
+    expect(notesFor(car1, [r], rd, { [targetKey(r)]: ['km200'] }, addDays(today, 30), prefs)).toEqual([])
+    // the date's steps and the km's do not count for each other
+    expect(notesFor(car1, [r], rd, { [targetKey(r)]: ['d7'] }, today, prefs)[0].step).toBe('km200')
   })
   it('overdue once', () => {
     const r = mk({ id: 'i1', due_date: addDays(today, -3) })

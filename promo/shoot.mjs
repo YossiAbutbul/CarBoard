@@ -64,20 +64,19 @@ const prevMonth = () => {
   d.setMonth(d.getMonth() - 1)
   return d.toISOString().slice(0, 7)
 }
-const week = Math.floor(Date.now() / (7 * 86_400_000))
 
 async function seeded(browser, viewport, scale) {
   const ctx = await browser.newContext({ viewport, deviceScaleFactor: scale, locale: 'he-IL', isMobile: viewport.width < 768, hasTouch: viewport.width < 768 })
   await ctx.addInitScript(
-    ({ month, week }) => {
+    ({ month }) => {
       localStorage.setItem('car-records:guest', '1')
       localStorage.setItem('car-records:onboarded', '1')
       localStorage.setItem('car-records:name', 'יוסי')
       localStorage.setItem('car-records:summary-seen', month)
       localStorage.setItem('car-records:install-later', String(Date.now()))
-      for (const c of ['c1', 'c2', 'c3']) localStorage.setItem(`car-records:confirm:${c}:${week}`, '1')
+      localStorage.setItem('car-records:km-asked', new Date().toISOString().slice(0, 10))
     },
-    { month: prevMonth(), week },
+    { month: prevMonth() },
   )
   const page = await ctx.newPage()
   await page.goto(URL)

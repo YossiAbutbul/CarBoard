@@ -1,15 +1,15 @@
 import type { Car } from '../types'
 import type { Reminder } from '../domain/reminders'
-import { addDays, todayIso } from './dates'
+import { addDays } from './dates'
 
 const esc = (s: string) => s.replace(/[\\;,]/g, m => '\\' + m).replace(/\n/g, '\\n')
 const icsDate = (iso: string) => iso.replace(/-/g, '')
 
-/** One all-day event per item, with an alert 7 days before. km items use the predicted date. */
+/** One all-day event per item, with an alert 7 days before. An item with no date (by km only) has no day to be on. */
 export function buildIcs(car: Car, reminders: Reminder[]) {
   const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z'
-  const events = reminders.map(r => {
-    const when = r.dueOn ?? addDays(todayIso(), 30)
+  const events = reminders.filter(r => r.dueOn).map(r => {
+    const when = r.dueOn!
     return [
       'BEGIN:VEVENT',
       `UID:${r.item.id}@car-records`,

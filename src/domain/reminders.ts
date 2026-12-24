@@ -1,5 +1,5 @@
 import type { Item } from '../types'
-import type { KmEstimate } from './odometer'
+import type { CarKm } from './odometer'
 import { dueInfo, type DueInfo } from './due'
 import { fmtDays, fmtKm, fmtDate } from '../lib/i18n'
 
@@ -11,7 +11,7 @@ export interface Reminder extends DueInfo {
 
 const RANK = { overdue: 0, due: 1, booked: 2, soon: 3, ok: 4, unset: 5 }
 
-export function buildReminders(items: Item[], km: KmEstimate): Reminder[] {
+export function buildReminders(items: Item[], km: CarKm): Reminder[] {
   return items
     .map(item => {
       const d = dueInfo(item, km)
@@ -21,7 +21,7 @@ export function buildReminders(items: Item[], km: KmEstimate): Reminder[] {
         if (d.by === 'km' && d.kmLeft != null) {
           // overdue: how far past, said as past ("4 days" alone reads as days left)
           headline = `${d.kmLeft < 0 ? 'לפני ' : ''}${fmtKm(Math.abs(d.kmLeft))}`
-          detail = d.days != null && d.days >= 0 ? `≈ עוד ${fmtDays(d.days)}` : `יעד ${fmtKm(item.due_km!)}`
+          detail = `יעד ${fmtKm(item.due_km!)}`
         } else if (d.days != null) {
           headline = d.days === 0 ? 'היום' : `${d.days < 0 ? 'לפני ' : ''}${fmtDays(d.days)}`
           detail = `עד ${fmtDate(item.due_date!)}`
@@ -30,7 +30,7 @@ export function buildReminders(items: Item[], km: KmEstimate): Reminder[] {
       if (d.status === 'booked' && item.booked) detail = `נקבע ל־${fmtDate(item.booked.date)} · ${item.booked.time}`
       return { ...d, item, headline, detail }
     })
-    .sort((a, b) => RANK[a.status] - RANK[b.status] || (a.days ?? 1e9) - (b.days ?? 1e9))
+    .sort((a, b) => RANK[a.status] - RANK[b.status] || (a.days ?? 1e9) - (b.days ?? 1e9) || (a.kmLeft ?? 1e9) - (b.kmLeft ?? 1e9))
 }
 
 export const needsAttention = (rs: Reminder[]) => rs.filter(r => r.status === 'due' || r.status === 'overdue').length

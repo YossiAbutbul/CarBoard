@@ -16,11 +16,12 @@ import { Brand } from './components/Brand'
 import { isGuest, moveGuestData, setGuest } from './data/guest'
 import { HomeScreen } from './screens/HomeScreen'
 import { markSummarySeen, summaryDue } from './lib/summaryDue'
+import { kmAskDue, markKmAsked } from './lib/kmAsk'
 import { later } from './lib/later'
 import { useWide } from './lib/wide'
 import { IconDial } from './components/Scene'
 import { getLocalName, loadCloudName, saveCloudName, storeLocalName } from './lib/profile'
-import { CarFix, ExtraCar, Intro, KmSurvey, Ready, Tour } from './screens/Onboarding'
+import { CarFix, ExtraCar, Intro, Ready, Tour } from './screens/Onboarding'
 import { isOnboarded, markOnboarded } from './lib/onboarded'
 import { setExitHint, startBackHandling, useBackLayer } from './lib/back'
 import { ask, askText } from './components/Dialog'
@@ -42,10 +43,11 @@ const CarsDrawer = later(() => import('./screens/Drawers').then(m => m.CarsDrawe
 const CarsPane = later(() => import('./screens/Drawers').then(m => m.CarsPane))
 const SettingsDrawer = later(() => import('./screens/Drawers').then(m => m.SettingsDrawer))
 const MonthSummarySheet = later(() => import('./components/MonthSummary').then(m => m.MonthSummarySheet))
-const LATER = [ServicesScreen, PriceScreen, DocumentsScreen, FuelScreen, FuelSheet, OdometerSheet, ServiceSheet, ItemSheet, DocumentSheet, CarSheet, ScheduleSheet, CodeSheet, CarsDrawer, CarsPane, SettingsDrawer, MonthSummarySheet]
+const KmPrompt = later(() => import('./components/KmPrompt').then(m => m.KmPrompt))
+const LATER = [ServicesScreen, PriceScreen, DocumentsScreen, FuelScreen, FuelSheet, OdometerSheet, ServiceSheet, ItemSheet, DocumentSheet, CarSheet, ScheduleSheet, CodeSheet, CarsDrawer, CarsPane, SettingsDrawer, MonthSummarySheet, KmPrompt]
 
 // first-run screens shown after the first car exists (no tab bar, no PC layout on them)
-const FIRST_RUN: string[] = ['name', 'car', 'km', 'ready', 'more', 'edit']
+const FIRST_RUN: string[] = ['name', 'car', 'ready', 'more', 'edit']
 
 export type SheetState =
   | { t: 'odo' }
@@ -205,15 +207,14 @@ function Main({ email, accountName, guest = false }: { email: string | null; acc
   const openSettings = () => setDrawer('settings')
 
   // First run: name and car (Intro), then a walk over the home screen (Tour).
-  const [guide, setGuide] = useState<'intro' | 'name' | 'car' | 'km' | 'ready' | 'more' | 'edit' | 'tour' | 'done'>(() => (isOnboarded() ? 'done' : 'intro'))
+  const [guide, setGuide] = useState<'intro' | 'name' | 'car' | 'ready' | 'more' | 'edit' | 'tour' | 'done'>(() => (isOnboarded() ? 'done' : 'intro'))
   const addingFromIntro = useRef(false)
   useEffect(() => {
-    if (loading || (guide !== 'intro' && !addingFromIntro.current) || !car || ['km', 'ready', 'tour'].includes(guide)) return
-    // a car added from the intro leads to the yearly-km question, then the "all set" screen; someone
-    // who already has cars skips the guide
+    if (loading || (guide !== 'intro' && !addingFromIntro.current) || !car || ['ready', 'tour'].includes(guide)) return
+    // a car added from the intro leads to the "all set" screen; someone who already has cars skips the guide
     if (addingFromIntro.current) {
       addingFromIntro.current = false // used once: the next car added (from the cars list) skips the guide
-      setGuide('km')
+      setGuide('ready')
     } else {
       markOnboarded()
       setGuide('done')
@@ -234,15 +235,32 @@ function Main({ email, accountName, guest = false }: { email: string | null; acc
   // The monthly summary: opens by itself once at the start of a month (for the month that ended),
   // and from settings any time.
   const [summary, setSummary] = useState<string | null>(null)
-  const { data: appData } = useApp()
+  const summaryOpens = useRef(false)
+  const { data: appData, visit } = useApp()
   useEffect(() => {
     if (loading || !splashDone || guide !== 'done' || !car) return
     const due = summaryDue(appData)
     if (!due) return
     markSummarySeen(due)
+    summaryOpens.current = true
     const t = setTimeout(() => setSummary(due), 600) // after the home screen has settled
     return () => clearTimeout(t)
   }, [loading, splashDone, guide]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Once a week, on entering the app: a request to update the km of my own cars (a family member is asked
+  // about theirs on their own phone). It waits for the next entry when something else is open.
+  const [kmAsk, setKmAsk] = useState<Car[] | null>(null)
+  useEffect(() => {
+    if (loading || !splashDone || guide !== 'done' || (visit === 0 && summaryOpens.current)) return
+    const cars = kmAskDue(appData, id => nameStore.owns?.('cars', id) !== false)
+    if (!cars.length) return
+    const t = setTimeout(() => {
+      if (document.querySelector('.dialog-overlay, .overlay, .sheet, .drawer, .tour')) return
+      markKmAsked() // when it shows, not when it is answered: closed or ignored, it is back in a week
+      setKmAsk(cars)
+    }, 600) // after the home screen has settled
+    return () => clearTimeout(t)
+  }, [loading, splashDone, guide, visit]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [exitHint, setExitHintShown] = useState(false)
   useEffect(() => {
@@ -409,14 +427,7 @@ function Main({ email, accountName, guest = false }: { email: string | null; acc
           ) : car && guide === 'name' ? (
             <Intro name={userName ?? ''} onName={saveName} onAdding={() => {}} startAt={1} afterName={() => setGuide('car')} />
           ) : car && guide === 'car' ? (
-            <CarFix car={car} name={userName ?? ''} onDone={() => setGuide('km')} onBack={() => setGuide('name')} />
-          ) : car && guide === 'km' ? (
-            <KmSurvey
-              car={car}
-              onPick={yearly => void actions.updateCar(car.id, { yearly_km: yearly }).catch(() => {})} // offline: the guess keeps the average
-              onNext={() => setGuide('ready')}
-              onBack={() => setGuide('car')} // the car is saved already: back means fixing its details
-            />
+            <CarFix car={car} name={userName ?? ''} onDone={() => setGuide('ready')} onBack={() => setGuide('name')} />
           ) : car && guide === 'ready' ? (
             <Ready
               name={userName ?? ''}
@@ -426,7 +437,7 @@ function Main({ email, accountName, guest = false }: { email: string | null; acc
                 setGuide('tour')
               }}
               onSkip={endTour}
-              onBack={() => setGuide('km')}
+              onBack={() => setGuide('car')} // the car is saved already: back means fixing its details
               onAddAnother={() => setGuide('more')}
               onEdit={() => setGuide('edit')}
             />
@@ -485,6 +496,7 @@ function Main({ email, accountName, guest = false }: { email: string | null; acc
         {drawer === 'cars' && <CarsDrawer open={setSheet} onClose={() => setDrawer(null)} />}
         {drawer === 'settings' && <SettingsDrawer email={email} guest={guest} name={localName} onName={saveName} onTour={startTour} onSummary={() => { setDrawer(null); setSummary('open') }} onClose={() => setDrawer(null)} />}
         {summary && <MonthSummarySheet onClose={() => setSummary(null)} />}
+        {kmAsk && <KmPrompt cars={kmAsk} onClose={() => setKmAsk(null)} />}
       </Suspense>
       {exitHint && <div className="exit-hint">לחצו שוב על חזור כדי לצאת</div>}
       {guide === 'tour' && car && tab === 'home' && !sheet && <Tour name={userName ?? ''} onDone={endTour} />}

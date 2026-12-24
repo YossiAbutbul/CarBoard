@@ -127,10 +127,6 @@ svg.i { width: 20px; height: 20px; flex: none; stroke: currentColor; fill: none;
 .chip.ok { --c: var(--ok); } .chip.soon { --c: var(--soon); } .chip.due { --c: var(--due); } .chip.overdue { --c: var(--overdue); } .chip.booked { --c: var(--blue); } .chip.unset { --c: var(--unset); }
 .tag { font-size: 11px; font-weight: 600; color: var(--blue); background: #e7f0fc; padding: 2px 8px; border-radius: 99px; margin-inline-start: 6px; vertical-align: middle; }
 
-.confirm { margin-top: 8px; display: grid; gap: 4px; }
-.confirm .q { font-size: 14px; color: var(--ink-2); font-weight: 500; }
-.confirm .num { font-size: 30px; font-weight: 300; font-variant-numeric: tabular-nums; }
-
 /* ─── buttons ─── */
 .btn { display: inline-flex; justify-content: center; align-items: center; gap: 8px; width: 100%; padding: 14px; border-radius: 12px; font-weight: 600; font-size: 15px; background: var(--soft); color: var(--ink); transition: transform 0.1s, background 0.15s; }
 .btn:active { transform: scale(0.985); }

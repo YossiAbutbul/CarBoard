@@ -1,17 +1,14 @@
-import { useState } from 'react'
 import { Icon, kindIcon } from '../components/Icon'
 import { Glance, GlanceCell, PageHero, TopBar, useCountUp } from '../components/Chrome'
 import { useApp } from '../data/AppData'
 import { STATUS_TEXT } from '../domain/labels'
 import type { Reminder } from '../domain/reminders'
-import { fmtDate, fmtNum, greeting, longDate } from '../lib/i18n'
+import { agoText, fmtDate, fmtKm, fmtNum, greeting, longDate } from '../lib/i18n'
 import type { OpenSheet } from '../App'
 
 const FIRST = ['test', 'insurance', 'service']
 // fixed places for the main reminders; Array.sort is stable, so the rest keep their urgency order
 const rank = (r: Reminder) => (FIRST.includes(r.item.kind) ? FIRST.indexOf(r.item.kind) : FIRST.length)
-
-const weekKey = (carId: string) => `car-records:confirm:${carId}:${Math.floor(Date.now() / (7 * 86_400_000))}`
 
 export function HomeScreen({
   open,
@@ -24,28 +21,10 @@ export function HomeScreen({
   openSettings(): void
   userName: string | null
 }) {
-  const { car, km, reminders, actions, store } = useApp()
-  const [hidden, setHidden] = useState(false)
-  const [confirming, setConfirming] = useState(false)
+  const { car, km, reminders, store } = useApp()
   const kmShown = useCountUp(km.value)
 
   if (!car) return null // no car: App shows the first-run car step instead
-
-  const stale = km.checkedDaysAgo != null && km.checkedDaysAgo >= 7
-  let dismissed = false
-  try {
-    dismissed = localStorage.getItem(weekKey(car.id)) === '1'
-  } catch {
-    // storage blocked
-  }
-  const dismiss = () => {
-    try {
-      localStorage.setItem(weekKey(car.id), '1')
-    } catch {
-      // storage blocked
-    }
-    setHidden(true)
-  }
 
   const urgent = reminders.filter(r => r.status === 'due' || r.status === 'overdue')
   const soon = reminders.filter(r => r.status === 'soon')
@@ -88,7 +67,7 @@ export function HomeScreen({
           <GlanceCell
             k="ק״מ"
             v={fmtNum(kmShown)}
-            d={km.checkedDaysAgo ? `הערכה · ${km.checkedDaysAgo} ימים` : 'מעודכן היום'}
+            d={`עודכן ${agoText(km.checkedDaysAgo ?? 0)}`}
             onClick={() => open({ t: 'odo' })}
             tour="km"
           />
@@ -97,7 +76,7 @@ export function HomeScreen({
         </Glance>
       </PageHero>
 
-      {/* on a PC the actions and the weekly check sit side by side under the status cards */}
+      {/* on a PC: the actions, and beside the cards what is coming up */}
       <div className="home-duo">
       <div className="actions" data-tour="actions">
         {/* the small line under each label shows on a PC only, where the buttons are larger */}
@@ -106,7 +85,7 @@ export function HomeScreen({
             <Icon name="gauge" />
           </span>
           <span className="a-l">
-            עדכון ק״מ<small>עכשיו {fmtNum(km.value)}</small>
+            עדכון ק״מ<small>קודם: {fmtNum(km.value)}</small>
           </span>
         </button>
         <button onClick={() => open({ t: 'item' })}>
@@ -135,44 +114,7 @@ export function HomeScreen({
         </button>
       </div>
 
-      {stale && !dismissed && !hidden && (
-        <div className="card confirm">
-          <div className="q">בדיקה שבועית: הרכב עומד בערך על</div>
-          <div className="num">{fmtNum(km.value)} ק״מ?</div>
-          <div className="hint" style={{ marginBottom: 10 }}>
-            {km.basis === 'learned'
-              ? `לפי הממוצע שלך, ${fmtNum(km.perDay)} ק״מ ביום`
-              : km.basis === 'yearly'
-                ? `לפי ${fmtNum(car.yearly_km ?? 0)} ק״מ בשנה, עד שנלמד את הקצב שלך`
-                : 'לפי ממוצע ארצי, עד שנלמד את שלך'}
-          </div>
-          <div className="row2">
-            <button
-              className="btn pri"
-              disabled={confirming}
-              onClick={async () => {
-                setConfirming(true)
-                try {
-                  await actions.addReading(car.id, km.value, 'confirm')
-                  dismiss()
-                } finally {
-                  setConfirming(false)
-                }
-              }}
-            >
-              {confirming ? <span className="spin inline" /> : <><Icon name="check" /> נכון</>}
-            </button>
-            <button className="btn" onClick={() => open({ t: 'odo' })}>
-              לעדכן
-            </button>
-          </div>
-          <button className="hint" style={{ marginTop: 6 }} onClick={dismiss}>
-            לא עכשיו
-          </button>
-        </div>
-      )}
-
-      {/* PC only: what is coming up, in date order (the phone has no room for it beside the cards) */}
+      {/* PC only: what is coming up, the most urgent first (the phone has no room for it beside the cards) */}
       <Upcoming reminders={reminders} open={open} />
       </div>
 
@@ -206,11 +148,11 @@ export function HomeScreen({
   )
 }
 
+/** The limit itself: its date, or its km. */
+const dueAt = (r: Reminder) => (r.by === 'km' ? fmtKm(r.item.due_km!) : fmtDate(r.dueOn!))
+
 function Upcoming({ reminders, open }: { reminders: Reminder[]; open: OpenSheet }) {
-  const next = reminders
-    .filter(r => r.status !== 'unset' && r.dueOn)
-    .sort((a, b) => (a.dueOn! < b.dueOn! ? -1 : 1))
-    .slice(0, 5)
+  const next = reminders.filter(r => r.status !== 'unset').slice(0, 5) // they come sorted
   if (!next.length) return null
   return (
     <div className="upcoming">
@@ -222,7 +164,7 @@ function Upcoming({ reminders, open }: { reminders: Reminder[]; open: OpenSheet 
           </span>
           <span className="u-l">
             <b>{r.item.label}</b>
-            <small>{r.by === 'km' ? `בערך ${fmtDate(r.dueOn!)}` : fmtDate(r.dueOn!)}</small>
+            <small>{dueAt(r)}</small>
           </span>
           <span className="u-v">{r.status === 'overdue' ? STATUS_TEXT.overdue : r.headline}</span>
         </button>
@@ -282,7 +224,7 @@ function Tile({ r, open }: { r: Reminder; open: OpenSheet }) {
                 {fmtDate(r.item.booked.date)} · {r.item.booked.time}
               </span>
             ) : (
-              r.dueOn && <span className="when">{fmtDate(r.dueOn)}</span>
+              <span className="when">{dueAt(r)}</span>
             )}
           </div>
         </>

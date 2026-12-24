@@ -14,66 +14,31 @@ var parseIso = (iso) => {
   return new Date(y, m - 1, d);
 };
 var diffDays = (a, b) => Math.round((parseIso(a).getTime() - parseIso(b).getTime()) / DAY);
-var addDays = (iso, n) => {
-  const d = parseIso(iso);
-  d.setDate(d.getDate() + n);
-  return toIso(d);
-};
 
 // src/domain/due.ts
+var LEVELS = ["ok", "soon", "due", "overdue"];
+var levelOf = (left, due, soon) => left < 0 ? 3 : left <= due ? 2 : left <= soon ? 1 : 0;
+var clamp = (n) => Math.max(0, Math.min(1, n));
 function dueInfo(it, km, today = todayIso()) {
-  const daysByDate = it.due_date ? diffDays(it.due_date, today) : null;
+  const days = it.due_date ? diffDays(it.due_date, today) : null;
   const kmLeft = it.due_km != null ? it.due_km - km.value : null;
-  const daysByKm = kmLeft != null ? Math.floor(kmLeft / Math.max(km.perDay, 1)) : null;
-  if (daysByDate == null && daysByKm == null)
-    return { status: "unset", days: null, kmLeft: null, by: null, dueOn: null, progress: 0 };
-  const by = daysByDate == null ? "km" : daysByKm == null ? "date" : daysByKm < daysByDate ? "km" : "date";
-  const days = by === "km" ? daysByKm : daysByDate;
-  const dueOn = by === "date" ? it.due_date : addDays(today, days);
-  let status = "ok";
-  if (days < 0 || kmLeft != null && kmLeft < 0) status = "overdue";
-  else if (days <= 7 || kmLeft != null && kmLeft <= 200) status = "due";
-  else if (days <= 30 || kmLeft != null && kmLeft <= 1e3) status = "soon";
+  if (days == null && kmLeft == null) return { status: "unset", days: null, kmLeft: null, by: null, dueOn: null, progress: 0 };
+  const dateLevel = days == null ? -1 : levelOf(days, 7, 30);
+  const kmLevel = kmLeft == null ? -1 : levelOf(kmLeft, 200, 1e3);
+  const dateUsed = days != null && it.every_months ? clamp(1 - days / (it.every_months * 30.4)) : null;
+  const kmUsed = kmLeft != null && it.every_km ? clamp(1 - kmLeft / it.every_km) : null;
+  const by = kmLevel !== dateLevel ? kmLevel > dateLevel ? "km" : "date" : kmUsed != null && dateUsed != null && kmUsed > dateUsed ? "km" : "date";
+  let status = LEVELS[Math.max(dateLevel, kmLevel)];
   if ((status === "due" || status === "overdue") && it.booked && it.booked.date >= today) status = "booked";
-  let progress = 0;
-  if (by === "km" && it.every_km && kmLeft != null) progress = 1 - kmLeft / it.every_km;
-  else if (it.every_months && daysByDate != null) progress = 1 - daysByDate / (it.every_months * 30.4);
-  else progress = status === "ok" ? 0.3 : status === "soon" ? 0.8 : 1;
-  return { status, days, kmLeft, by, dueOn, progress: Math.max(0, Math.min(1, progress)) };
+  const progress = (by === "km" ? kmUsed : dateUsed) ?? (status === "ok" ? 0.3 : status === "soon" ? 0.8 : 1);
+  return { status, days: by === "date" ? days : null, kmLeft, by, dueOn: it.due_date, progress };
 }
 
 // src/domain/odometer.ts
-var DEFAULT_KM_PER_DAY = 40;
 var sortReadings = (rs) => [...rs].sort((a, b) => a.date === b.date ? a.km - b.km : a.date < b.date ? -1 : 1);
-function kmPerDay(rs) {
-  const sorted = sortReadings(rs);
-  if (sorted.length < 2) return null;
-  const last = sorted[sorted.length - 1];
-  let window = sorted.filter((r) => diffDays(last.date, r.date) <= 90);
-  if (window.length < 2) window = sorted.slice(-2);
-  const first = window[0];
-  const days = diffDays(last.date, first.date);
-  if (days < 3) return null;
-  return Math.max(0, (last.km - first.km) / days);
-}
-function estimateKm(rs, today = todayIso(), yearlyKm) {
-  const sorted = sortReadings(rs);
-  const last = sorted[sorted.length - 1] ?? null;
-  const told = yearlyKm && yearlyKm > 0 ? yearlyKm / 365 : null;
-  const fallback = told ?? DEFAULT_KM_PER_DAY;
-  const fallbackBasis = told ? "yearly" : "average";
-  if (!last) return { value: 0, perDay: fallback, learned: false, basis: fallbackBasis, checkedDaysAgo: null, last: null };
-  const learnedRate = kmPerDay(sorted);
-  const perDay = learnedRate ?? fallback;
-  const days = Math.max(0, diffDays(today, last.date));
-  return {
-    value: Math.round(last.km + perDay * days),
-    perDay,
-    learned: learnedRate !== null,
-    basis: learnedRate !== null ? "learned" : fallbackBasis,
-    checkedDaysAgo: days,
-    last
-  };
+function carKm(rs, today = todayIso()) {
+  const last = sortReadings(rs).at(-1) ?? null;
+  return { value: last?.km ?? 0, checkedDaysAgo: last && Math.max(0, diffDays(today, last.date)), last };
 }
 
 // src/lib/i18n.ts
@@ -97,25 +62,31 @@ var longDateFmt = new Intl.DateTimeFormat("he-IL", { weekday: "long", day: "nume
 var NOTIFY_DAYS = [30, 14, 7, 1, 0];
 var DEFAULT_PREFS = { days: [7, 1, 0], late: true };
 var targetKey = (it) => `${it.id}:${it.due_km ?? ""}:${it.due_date ?? ""}`;
-var ahead = (s) => s === "late" ? -1 : Number(s.slice(1));
+var ahead = (s) => s === "late" ? -1 : Number(s.replace(/^\D+/, ""));
+var isKm = (s) => s.startsWith("km");
 var GRACE = 2;
 function stepFor(days, prefs) {
   if (days < 0) return prefs.late ? "late" : null;
   const t = [...prefs.days].sort((a, b) => a - b).find((d) => days <= d && days >= d - GRACE);
   return t == null ? null : `d${t}`;
 }
+function kmStepFor(left, prefs) {
+  if (left < 0) return prefs.late ? "late" : null;
+  if (left <= 200 && prefs.days.some((d) => d < 14)) return "km200";
+  if (left <= 1e3 && prefs.days.some((d) => d >= 14)) return "km1000";
+  return null;
+}
 function notesFor(car, items, readings, sent, today = todayIso(), prefs = DEFAULT_PREFS) {
-  const km = estimateKm(readings.filter((r) => r.car_id === car.id), today, car.yearly_km);
+  const km = carKm(readings.filter((r) => r.car_id === car.id), today);
   const notes = [];
   for (const it of items.filter((i) => i.car_id === car.id)) {
     const d = dueInfo(it, km, today);
-    if (d.status === "unset" || d.days == null) continue;
-    const step = stepFor(d.days, prefs);
+    const step = d.by === "km" ? kmStepFor(d.kmLeft, prefs) : d.by === "date" ? stepFor(d.days, prefs) : null;
     if (!step) continue;
     const key = targetKey(it);
     const done = sent[key] ?? [];
-    if (done.some((s) => ahead(s) <= ahead(step))) continue;
-    const when = step === "late" ? "\u05E2\u05D1\u05E8 \u05D4\u05DE\u05D5\u05E2\u05D3. \u05DB\u05D3\u05D0\u05D9 \u05DC\u05D8\u05E4\u05DC \u05D1\u05D4\u05E7\u05D3\u05DD." : d.by === "km" && d.kmLeft != null ? `\u05E0\u05E9\u05D0\u05E8\u05D5 ${fmtNum(d.kmLeft)} \u05E7\u05F4\u05DE (\u05D1\u05E2\u05E8\u05DA ${fmtDays(d.days)})` : step === "d0" ? `\u05D4\u05D9\u05D5\u05DD${it.due_date ? `, ${fmtDate(it.due_date)}` : ""}` : `\u05D1\u05E2\u05D5\u05D3 ${fmtDays(d.days)}${it.due_date ? `, ${fmtDate(it.due_date)}` : ""}`;
+    if (done.some((s) => (s === "late" || isKm(s) === isKm(step)) && ahead(s) <= ahead(step))) continue;
+    const when = step === "late" ? "\u05E2\u05D1\u05E8 \u05D4\u05DE\u05D5\u05E2\u05D3. \u05DB\u05D3\u05D0\u05D9 \u05DC\u05D8\u05E4\u05DC \u05D1\u05D4\u05E7\u05D3\u05DD." : d.by === "km" ? `\u05E0\u05E9\u05D0\u05E8\u05D5 ${fmtNum(d.kmLeft)} \u05E7\u05F4\u05DE` : step === "d0" ? `\u05D4\u05D9\u05D5\u05DD${it.due_date ? `, ${fmtDate(it.due_date)}` : ""}` : `\u05D1\u05E2\u05D5\u05D3 ${fmtDays(d.days)}${it.due_date ? `, ${fmtDate(it.due_date)}` : ""}`;
     notes.push({ key, step, title: `${it.label} \xB7 ${car.name}`, body: when, tag: `${car.id}:${it.id}` });
   }
   return notes;
